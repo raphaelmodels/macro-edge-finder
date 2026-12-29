@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "files": [
     "app.py",
     "desk.py",
@@ -16,6 +16,6 @@
     "static/memo.js"
   ],
   "notes": [
-    "Interface allégée, calendrier Forex Factory, espace BPCVE de la semaine et aide-mémoires."
+    "Corrige le message « ne répond pas » quand on rouvre l'app depuis le Bureau."
   ]
 }

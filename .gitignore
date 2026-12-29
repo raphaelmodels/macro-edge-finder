@@ -7,3 +7,4 @@ app.log
 __pycache__/
 *.tmp
 .DS_Store
+demarrage.lock

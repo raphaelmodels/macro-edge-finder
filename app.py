@@ -398,6 +398,30 @@ def install_mac():
     print("C'est fait : double-clique sur « Macro Edge Finder » sur ton Bureau.")
 
 
+def detach():
+    """L'icône du Bureau ne fait que lancer le serveur puis se termine : sinon macOS la croit bloquée au clic suivant."""
+    import subprocess
+    env = {k: v for k, v in os.environ.items() if k != "__CFBundleIdentifier"}
+    with open(os.path.join(DATA, "app.log"), "ab") as log:
+        subprocess.Popen([sys.executable, os.path.join(HERE, "app.py"), *sys.argv[1:], "--detached"], cwd=HERE, env=env,
+                         stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+
+
+def only_one():
+    """Verrou de démarrage : deux clics rapprochés ne doivent pas lancer (ni mettre à jour) l'app deux fois."""
+    try:
+        import fcntl
+    except ImportError:
+        return True
+    f = open(os.path.join(DATA, "demarrage.lock"), "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
 def main():
     global STORE, NOTES
     if "--installer" in sys.argv:
@@ -409,12 +433,21 @@ def main():
         if not all(os.path.exists(os.path.join(HERE, "static", x)) for x in STATIC.values()):
             sys.exit("fichier de page manquant")
         return print("check-ok")
-    if updater.enabled() and updater.starting():
-        updater.restart()
+    if updater.enabled() and "--serve" not in sys.argv and "--detached" not in sys.argv:
+        return detach()
     v = running()
     if v == VERSION:
         print("L'app tourne déjà : j'ouvre la fenêtre.")
         return open_window()
+    lock = only_one()
+    if not lock:
+        for _ in range(90):  # un autre lancement est en cours : il ouvrira la fenêtre
+            time.sleep(1)
+            if running():
+                break
+        return
+    if updater.enabled() and updater.starting():
+        updater.restart()
     if v:
         stop_running()
     if updater.enabled() and "--reload" not in sys.argv:
@@ -431,6 +464,8 @@ def main():
     except OSError:
         sys.exit(f"Le port {PORT} est occupé. Relance avec : MEF_PORT=8766 python3 app.py")
     srv.daemon_threads = True
+    if lock is not True:
+        lock.close()  # le port est pris : les lancements suivants verront l'app
     STORE = Store(os.path.join(DATA, "edge.db"))
     NOTES = desk.Notes(STORE)
     try:
