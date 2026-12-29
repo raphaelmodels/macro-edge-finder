@@ -1,0 +1,213 @@
+"""python3 -m unittest discover tests"""
+import json
+import math
+import os
+import random
+import sys
+import tempfile
+import unittest
+from datetime import date, datetime, timedelta, timezone
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import app
+import desk
+import model
+import sources as S
+import validation as V
+
+SENT = '''<tr> <td rowspan="2">EURUSD</td> <td>Short</td> <td class="ltr-important">23%</td> <td class="ltr-important">3300.89 lots</td>
+<td class="ltr-important">7745</td> </tr> <tr> <td>Long</td> <td class="ltr-important">77%</td> <td class="ltr-important">11016.15 lots</td>
+<td class="ltr-important">21851</td> </tr>'''
+RATE = '''<tr data-country="%s"> <td> <i class="x"></i> <a href="u">%s</a> </td> <td>RBA</td> <td> <a href="https://www.myfxbook.com/forex-economic-calendar/x-y/cash-rate">Reserve Bank</a> </td>
+<td class="green" > 4.85%% </td> <td>4.60%%</td> <td > <span dir="ltr">25bp</span> </td> <td data-custom-date="2026-12-08 00:00:00.0">Dec 08, 2026</td>
+<td data-custom-date="2027-02-09 03:30:00.0" >42 days</td> </tr>'''
+CAL = '''<table><tr id="calRow1" data-row-id="1" class="economicCalendarRow" role="button"><td class="calendarToggleCell"> <input type="hidden" value="1">
+<div data-calendardatetd="2027-01-05 15:00:00.0"> Jan 05, 16:00 </div> </td><td><span>7 days</span></td><td><i title="United States"></i></td><td> USD </td>
+<td><a href="https://www.myfxbook.com/forex-economic-calendar/united-states/ism-manufacturing-pmi">ISM Manufacturing PMI</a> <span>(Dec)</span></td><td><div class="impact_high"> High </div></td><td><span> 55.4 </span></td><td> 55.5 </td><td> </td><td></td></tr></table>'''
+HIST = '''<table id="eventHistoryTable"><tr><th></th><th>Date</th><th>Time</th><th>Previous</th><th>Consensus</th><th>Actual</th></tr>
+<tr><td></td><td>Next Release Jan 08, 2027</td><td>14:30</td><td>—</td><td>25K</td><td>—</td></tr>
+<tr><td></td><td>Dec 04, 2026</td><td>14:30</td><td>144K</td><td>90K</td><td>-6K</td></tr></table><table><tr><td>Dec 05, 2026</td></tr></table>'''
+
+
+class Parsers(unittest.TestCase):
+    def test_num(self):
+        for a, b in (("3.7%", 3.7), ("-6K", -6000), ("—", None), ("", None), ("-$149.7B", -149.7e9), ("1,234.5", 1234.5), ("0%", 0)):
+            self.assertEqual(S.num(a), b)
+
+    def test_sentiment(self):
+        h = "".join(SENT.replace("EURUSD", p) for p in ("EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "EURTRY"))
+        r = S.parse_sentiment(h)
+        self.assertEqual(len(r), 5)
+        self.assertEqual((r["EURUSD"]["short"], r["EURUSD"]["long"], r["EURUSD"]["pos"]), (23, 77, 29596))
+        self.assertRaises(S.SourceError, S.parse_sentiment, "<html>Access denied</html>")
+
+    def test_rates(self):
+        r = S.parse_rates("".join(RATE % (c, c) for c in S.COUNTRY))
+        self.assertEqual(r["AUD"], {"bank": "RBA", "rate": 4.85, "prev": 4.6, "last": "2026-12-08", "next": "2027-02-09",
+                                    "next_t": "2027-02-09T03:30:00", "slug": "cash-rate"})
+
+    def test_calendar(self):
+        e = S.parse_calendar(CAL)[0]
+        self.assertEqual((e["t"], e["ccy"], e["event"], e["impact"], e["prev"], e["cons"], e["act"]),
+                         ("2027-01-05T15:00:00Z", "USD", "ISM Manufacturing PMI (Dec)", "High", "55.4", "55.5", ""))
+
+    def test_history(self):
+        self.assertEqual(S.parse_history(HIST), [["2026-12-04", 144000, 90000, -6000]])
+
+    def test_releases(self):
+        r = S.parse_releases(HIST)
+        self.assertEqual(r[0], ["2027-01-08", "14:30", "—", "25K", "—"])
+        self.assertEqual(r[1][4], "-6K")
+        self.assertEqual(S.parse_calendar(CAL)[0]["path"], "united-states/ism-manufacturing-pmi")
+
+    def test_ff(self):
+        e = S.parse_ff([{"title": "HPI", "country": "USD", "date": "2026-12-29T09:00:00-05:00", "impact": "Low"}])
+        self.assertEqual(e[0]["t"], "2026-12-29T14:00:00Z")
+
+    def test_oecd_freshest(self):
+        def js(end, tid, freq, v):
+            d = [("REF_AREA", {"id": "EA"}), ("FREQ", {"id": freq}), ("TIME_PERIOD", {"id": tid, "end": end})]
+            return {"data": {"dataSets": [{"observations": {"0:0:0": [v]}}],
+                             "structure": {"dimensions": {"observation": [{"id": a, "values": [b]} for a, b in d]}}}}
+        p = [S.parse_oecd(js("2025-12-31T23:59:59", "2025-12", "M", 1.9)), S.parse_oecd(js("2026-11-30T23:59:59", "2026-11", "M", 3.7))]
+        r = S.pick_freshest(p, date(2026, 12, 29), 200)
+        self.assertEqual((r["EUR"]["v"], r["EUR"]["period"]), (3.7, "2026-11"))
+        self.assertEqual(S.pick_freshest(p[:1], date(2026, 12, 29), 200), {})
+
+
+def panel(seed=1, n=500, step=7, end=date(2026, 12, 21)):
+    rng, out = random.Random(seed), {}
+    for c, (_, s) in S.FX.items():
+        x, h = {"JPY": 5.0}.get(c, 0.1), []
+        for i in range(n):
+            x += rng.gauss(0, .01)
+            h.append(((end - timedelta(days=step * (n - 1 - i))).isoformat(), math.exp(x)))
+        out[c] = h
+    return out
+
+
+class Model(unittest.TestCase):
+    def test_orientation(self):
+        """Une hausse d'USD/JPY doit affaiblir le JPY."""
+        h = {c: [("2026-01-01", 1.0), ("2026-01-02", 1.1 if c == "JPY" else 1.0)] for c in S.FX}
+        _, lv = model.aligned(h)
+        self.assertLess(lv["JPY"][1], lv["JPY"][0])
+        self.assertAlmostEqual(sum(model.basket(lv)[c][1] for c in S.CCY), 0)
+
+    def test_surprise_sign(self):
+        """Un chômage plus haut que prévu est négatif pour la devise."""
+        rows = [["2026-12-04", 4.1, 4.1, 4.3]] + [[f"2026-{m:02d}-04", 4, 4, 4.1] for m in (6, 7, 8)]
+        r, _ = model.surprise_scores([{"ccy": "USD", "label": "c", "sign": -1, "rows": rows}], date(2026, 12, 10))
+        self.assertLess(r["USD"], 0)
+
+    def test_missing_pillar(self):
+        z = {"monetaire": {c: 1.0 for c in S.CCY}}
+        r = model.combine(z, model.DEFAULT_WEIGHTS)["USD"]
+        self.assertAlmostEqual(r["C"], 1.0)
+        self.assertIsNone(r["T"])
+
+    def test_build_prices_only(self):
+        q = {c: {"last": h[-1][1], "chg": 0.1, "hist": h} for c, h in panel(step=1, n=260).items()}
+        b = model.build({"prices": {"q": q}}, model.DEFAULT_WEIGHTS, date(2026, 12, 21))
+        self.assertEqual(len(b["pairs"]), 28)
+        eu = next(p for p in b["pairs"] if p["pair"] == "EURUSD")
+        self.assertAlmostEqual(eu["px"], q["EUR"]["last"])
+        self.assertAlmostEqual(eu["chg"], 0.1, 6)
+        uj = next(p for p in b["pairs"] if p["pair"] == "USDJPY")
+        self.assertAlmostEqual(uj["px"], q["JPY"]["last"])
+        self.assertAlmostEqual(uj["chg"], 0.1, 6)
+
+    def test_index_direction(self):
+        """Taux et VIX en hausse : défavorable. Taux et VIX en baisse : favorable."""
+        d0 = date(2026, 1, 1)
+        rng = random.Random(3)
+        n = [rng.gauss(0, .01) for _ in range(260)]
+        for sign in (1, -1):
+            up = [((d0 + timedelta(days=i)).isoformat(), 20 + sign * i * .02 + n[i]) for i in range(260)]
+            sp = [(d, 6000 + 5 * math.sin(i)) for i, (d, _) in enumerate(up)]
+            q = {"S&P 500": {"last": sp[-1][1], "chg": 0, "hist": sp}, "VIX": {"last": up[-1][1], "chg": 0, "hist": up}}
+            r = model.build_indices({"prices": {"q": q}, "fred": {"us": {"US 2 ans": up}}}, date(2026, 9, 18))
+            self.assertEqual([x["pair"] for x in r], ["S&P 500"])
+            self.assertLess(r[0]["score"] * sign, -2.5)
+
+    def test_cot_indices_apart(self):
+        """Les indices ne doivent pas entrer dans le z-score des devises."""
+        rows = [[(date(2024, 1, 2) + timedelta(days=7 * i)).isoformat(), 100 + i % 5, 100, 1000] for i in range(100)]
+        z, info = model.raw_cot({**{c: rows for c in S.CCY}, "S&P 500": rows}, "2026-12-28")
+        self.assertNotIn("S&P 500", z)
+        self.assertEqual(set(info), set(S.CCY))
+
+    def test_horizons(self):
+        h = model.horizons({"surprises": 2.0, "cot": -1.0}, model.DEFAULT_WEIGHTS, model.HORIZON, 2)
+        self.assertGreater(h["CT"]["score"], 2.5)
+        self.assertLess(h["MT"]["score"], -2.5)
+        self.assertIsNone(h["LT"])
+
+
+class Desk(unittest.TestCase):
+    NOW = datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
+
+    def data(self):
+        nfp = {"ccy": "USD", "id": "non-farm-payrolls", "label": "NFP", "sign": 1, "rel": S.parse_releases(HIST),
+               "rows": [[f"2026-{m:02d}-04", 0, 100e3, 100e3 + (20e3 if m % 2 else -20e3)] for m in range(12, 4, -1)]}
+        une = {"ccy": "USD", "id": "unemployment-rate", "label": "Chômage", "sign": -1, "rows": [],
+               "rel": [["2027-01-08", "14:30", "—", "4.1%", "—"], ["2026-12-04", "14:30", "4.1%", "4.1%", "4%"]]}
+        return {"surprises": {"ind": [nfp, une]}, "calendar": {"events": S.parse_calendar(CAL)},
+                "rates": S.parse_rates("".join(RATE % (c, c) for c in S.COUNTRY))}
+
+    def test_announcements(self):
+        a = desk.announcements(self.data(), self.NOW)
+        e = next(x for x in a if x["fam"] == "emploi")
+        # 14:30 affiché avec un décalage de +1 h = 13:30 UTC (8 h 30 à New York)
+        self.assertEqual((e["t"], e["exact"], e["title"]), ("2027-01-08T13:30:00Z", True, "Emploi aux États-Unis"))
+        self.assertEqual([g["slug"] for g in e["figs"]], ["non-farm-payrolls", "unemployment-rate"])
+        g = e["figs"][0]
+        self.assertEqual((g["prev"], g["cons"], g["act"], g["unit"], g["gap"]), (-6, 25, None, "K", 20))
+        b = next(x for x in a if x["ccy"] == "AUD" and x["fam"] == "banque" and x["t"] > "2027")
+        self.assertEqual((b["t"], b["title"]), ("2027-02-09T03:30:00Z", "Décision de la RBA"))
+        self.assertTrue(any(x["fam"] == "activite" for x in a))
+        self.assertEqual(len({x["id"] for x in a}), len(a))
+
+    def test_no_time_without_calibration(self):
+        d = self.data()
+        d["surprises"]["ind"] = [{"ccy": "NZD", "id": "business-nz-pmi", "label": "PMI", "sign": 1, "rows": [],
+                                  "rel": [["2027-01-15", "22:30", "—", "", "—"]]}]
+        e = next(x for x in desk.announcements(d, self.NOW) if x["ccy"] == "NZD" and x["fam"] == "activite")
+        self.assertFalse(e["exact"])
+
+    def test_notes(self):
+        with tempfile.TemporaryDirectory() as t:
+            st = app.Store(os.path.join(t, "x.db"))
+            n = desk.Notes(st)
+            n.put("thesis", "t1", {"asset": "EUR/USD"})
+            self.assertRaises(ValueError, n.put, "autre", "t1", {})
+            n.backup(t)
+            dump = json.load(open(next(os.path.join(t, x) for x in os.listdir(t) if x.startswith("carnet-"))))
+            n.delete("thesis", "t1")
+            self.assertEqual(n.all()["thesis"], {})
+            self.assertEqual(n.load(dump), 1)
+            self.assertEqual(n.all()["thesis"]["t1"]["asset"], "EUR/USD")
+            st.db.close()
+
+
+class Valid(unittest.TestCase):
+    def test_spearman(self):
+        self.assertAlmostEqual(V.spearman([1, 2, 3], [10, 20, 30]), 1)
+        self.assertAlmostEqual(V.spearman([1, 2, 3], [3, 2, 1]), -1)
+
+    def test_no_lookahead(self):
+        self.assertEqual(V.audit(panel(), None, None), 0)
+
+    def test_random_has_no_edge(self):
+        """Marches aléatoires : le combiné ne doit pas trouver d'edge en moyenne."""
+        t = [next(x["t"] for x in V.run(panel(s), None, None, draws=20)["rows"] if x["id"] == "ridge") for s in range(12)]
+        self.assertLess(abs(sum(t) / len(t)), 0.9)
+
+    def test_solve(self):
+        x = V.solve([[2, 1], [1, 3]], [3, 5])
+        self.assertAlmostEqual(x[0], .8)
+        self.assertAlmostEqual(x[1], 1.4)
+
+
+if __name__ == "__main__":
+    unittest.main()

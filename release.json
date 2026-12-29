@@ -1,0 +1,6 @@
+{
+  "version": 3,
+  "files": ["app.py", "desk.py", "model.py", "sources.py", "updater.py", "validation.py",
+            "static/core.js", "static/desk.js", "static/index.html", "static/market.js", "static/style.css"],
+  "notes": ["L'app se met à jour toute seule."]
+}

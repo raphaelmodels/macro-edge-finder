@@ -1,0 +1,9 @@
+config.json
+edge.db*
+sauvegardes/
+version_precedente/
+maj.json
+app.log
+__pycache__/
+*.tmp
+.DS_Store
