@@ -1,6 +1,21 @@
 {
-  "version": 3,
-  "files": ["app.py", "desk.py", "model.py", "sources.py", "updater.py", "validation.py",
-            "static/core.js", "static/desk.js", "static/index.html", "static/market.js", "static/style.css"],
-  "notes": ["L'app se met à jour toute seule."]
+  "version": 4,
+  "files": [
+    "app.py",
+    "desk.py",
+    "model.py",
+    "sources.py",
+    "updater.py",
+    "validation.py",
+    "static/core.js",
+    "static/desk.js",
+    "static/index.html",
+    "static/market.js",
+    "static/style.css",
+    "static/bpcve.js",
+    "static/memo.js"
+  ],
+  "notes": [
+    "Interface allégée, calendrier Forex Factory, espace BPCVE de la semaine et aide-mémoires."
+  ]
 }

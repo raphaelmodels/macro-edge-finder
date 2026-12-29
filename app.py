@@ -28,7 +28,7 @@ RELEASE = updater.release()
 VERSION = RELEASE["version"]
 SCHEMA = 2  # à augmenter quand le format des données mises en cache change
 STATIC = {"/": "index.html", "/index.html": "index.html", "/style.css": "style.css", "/core.js": "core.js",
-          "/market.js": "market.js", "/desk.js": "desk.js"}
+          "/market.js": "market.js", "/desk.js": "desk.js", "/bpcve.js": "bpcve.js", "/memo.js": "memo.js"}
 IDLE_EXIT = 15 * 60  # l'app se ferme seule 15 min après la fermeture de la fenêtre
 
 # source : (fonction, fraîcheur en secondes, libellé)
@@ -36,7 +36,8 @@ SOURCES = {
     "prices": (lambda: sources.fetch_prices(), 60, "Prix (Yahoo Finance)"),
     "weekly": (lambda: sources.fetch_weekly(), 12 * 3600, "Historique 10 ans (Yahoo Finance)"),
     "sentiment": (lambda: sources.fetch_sentiment(), 15 * 60, "Sentiment retail (Myfxbook)"),
-    "calendar": (lambda: sources.fetch_calendar(), 10 * 60, "Calendrier éco (Myfxbook)"),
+    "calendar": (lambda: sources.fetch_calendar(), 10 * 60, "Chiffres réels et semaines suivantes (Myfxbook)"),
+    "ff": (lambda: sources.fetch_ff(), 65 * 60, "Calendrier éco (Forex Factory)"),
     "rates": (lambda: sources.fetch_rates(), 3 * 3600, "Taux directeurs (Myfxbook)"),
     "cot": (lambda: sources.fetch_cot(), 6 * 3600, "COT (CFTC)"),
     "oecd": (lambda: sources.fetch_oecd(), 12 * 3600, "Inflation, chômage, PIB (OCDE)"),
@@ -92,7 +93,7 @@ class Store:
         with self.lock:
             self.err[k] = msg
             self.fails[k] = self.fails.get(k, 0) + 1
-            self.retry[k] = time.time() + min(3600, 60 * 2 ** (self.fails[k] - 1))
+            self.retry[k] = time.time() + max(600 if k == "ff" else 0, min(3600, 60 * 2 ** (self.fails[k] - 1)))
 
     def snaps(self):
         with self.lock:
@@ -122,12 +123,13 @@ def rebuild():
             STATE["calc_err"] = "calcul impossible avec les données reçues (détail dans le Terminal)"
             return
         STATE["calc_err"] = None
+        try:
+            STATE["ann"], STATE["cal"] = desk.build(data)
+            STATE["ver"] += 1
+        except Exception:
+            traceback.print_exc()
         if b:
             STATE["board"], STATE["ver"] = b, STATE["ver"] + 1
-            try:
-                STATE["ann"] = desk.announcements(data)
-            except Exception:
-                traceback.print_exc()
             # instantané quotidien pour le suivi forward : jours ouvrés, avec assez de piliers
             if date.today().weekday() < 5 and min(x["cover"] for x in b["ccy"].values()) >= 0.6:
                 v = model.usd_values(data["prices"]["q"])
@@ -216,7 +218,7 @@ def payload():
     return {"app": {"version": VERSION, "auto": updater.enabled(), "busy": bool(STATE.get("upd_busy")), "err": STATE.get("upd_err"),
                     "t": STATE.get("upd_t"), "new": {"version": u[0]["version"], "notes": u[0].get("notes", [])} if u else None},
             "ver": STATE["ver"], "now": time.time(), "board": STATE["board"], "status": status(),
-            "calendar": STORE.data.get("calendar"), "ann": STATE.get("ann") or [], "weights": weights(), "defaults": model.DEFAULT_WEIGHTS,
+            "calendar": STATE.get("cal"), "ann": STATE.get("ann") or [], "weights": weights(), "defaults": model.DEFAULT_WEIGHTS,
             "pillars": {k: {"block": b, "name": n} for k, (b, n, _) in model.PILLARS.items()},
             "ipillars": {k: n for k, (_, n, _) in model.IDX_PILLARS.items()} | model.IDX_LT,
             "val": STATE["val"], "val_err": STATE["val_err"], "calc_err": STATE.get("calc_err"),
@@ -305,7 +307,8 @@ class Handler(BaseHTTPRequestHandler):
             # relance immédiate, sauf pour ce qui a moins d'une minute (et les 43 pages d'indicateurs : 1 h)
             with STORE.lock:
                 STORE.force |= {k for k in SOURCES
-                                if time.time() - STORE.t.get(k, 0) > (3600 if k == "surprises" else 60)}
+                                if time.time() - STORE.t.get(k, 0) > (3600 if k in ("surprises", "ff") else 60)
+                                and not (k == "ff" and time.time() < STORE.retry.get(k, 0))}
             STATE["upd_t"] = 0
             WAKE.set()
             return self.send(200, {"ok": True})

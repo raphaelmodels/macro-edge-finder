@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import sources as S
 
-KINDS = ("event", "thesis", "trade", "week")
+KINDS = ("event", "thesis", "trade", "week", "bpcve")
 
 # pays : (devise, « de … », « à … »)
 PLACE = {
@@ -38,6 +38,7 @@ LABEL = {**S.LABEL, "inflation-rate-mom": "Inflation (m/m)", "core-inflation-rat
          "gdp-growth-rate-yoy": "PIB (a/a)", "participation-rate": "Taux d'activité",
          "inflation-rate-qoq": "Inflation (t/t)", "core-pce-price-index-mom": "PCE sous-jacent (m/m)",
          "core-pce-price-index-yoy": "PCE sous-jacent (a/a)", "pce-price-index-yoy": "PCE (a/a)"}
+RANK = {"High": 3, "Medium": 2, "Low": 1, "": 1}
 OTHER = {"fomc-minutes": "Minutes de la Fed", "initial-jobless-claims": "Inscriptions au chômage aux États-Unis"}
 
 
@@ -88,12 +89,90 @@ def _fig(slug, name, prev, cons, act, ref):
             "gap": gap, "sign": -1 if "unemployment" in slug or "jobless" in slug else 1, "hist": hist}
 
 
+# --- Forex Factory : intitulés -> mêmes clés que Myfxbook, pour réunir les deux calendriers ---
+_FFP = {"german": "germany", "french": "france", "italian": "italy", "spanish": "spain"}
+_RATE = re.compile(r"^(federal funds rate|main refinancing rate|official bank rate|boj policy rate|snb policy rate|overnight rate|cash rate|official cash rate)$")
+_BANK = re.compile(r"press conference|rate statement|monetary policy (statement|summary|report|assessment)|fomc (statement|economic projections)|mpc official bank rate votes|boj outlook report")
+_WORDS = [(r"\b(prelim|flash|final|advance|revised|second estimate|estimate|s a|sa)\b", " "), (r"\bcpi\b", "inflation rate"), (r"\bgdp q/q", "gdp growth rate q/q"), (r"\bgdp y/y", "gdp growth rate y/y"),
+          (r"\bm/m\b", "mom"), (r"\bq/q\b", "qoq"), (r"\by/y\b", "yoy"), (r"^non-farm employment change", "non farm payrolls"),
+          (r"^unemployment claims", "initial jobless claims"), (r"^fomc meeting minutes", "fomc minutes")]
+
+
+def ff_key(ccy, name, rates):
+    n = name.lower()
+    first = n.split(" ")[0]
+    place = _FFP.get(first, HOME.get(ccy, "")) if ccy == "EUR" else HOME.get(ccy, "")
+    if place != HOME.get(ccy):
+        n = n[len(first) + 1:]
+    if _RATE.match(n):
+        return place, (rates.get(ccy) or {}).get("slug") or "interest-rate-decision"
+    for p, r in _WORDS:
+        n = re.sub(p, r, n)
+    return place, re.sub(r"[^a-z0-9]+", "-", n).strip("-")
+
+
+def _time(s):
+    return datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def _key(e, rates):
+    path = e.get("path") or ""
+    if path.count("/") == 1:
+        return tuple(path.split("/"))
+    return ff_key(e["ccy"], re.sub(r"\s*\([^)]*\)$", "", e["event"]), rates)
+
+
+def _same(f, fk, m, mk):
+    """Force du lien entre une ligne Forex Factory et une ligne Myfxbook (0 = publications différentes)."""
+    if f["ccy"] != m["ccy"] or abs((_time(f["t"]) - _time(m["t"])).total_seconds()) > 900 or fk[0] != mk[0]:
+        return 0
+    if fk[1] == mk[1]:
+        return 10
+    a, b = (set(k[1].split("-")) for k in (fk, mk))
+    per = {"mom", "yoy", "qoq"}
+    if (a & per) and (b & per) and (a & per) != (b & per) or ("core" in a) != ("core" in b):
+        return 0
+    a, b = a - per, b - per
+    j = len(a & b) / max(1, len(a | b))
+    num = sum(split_unit(f[k])[0] is not None and split_unit(f[k]) == split_unit(m[k]) for k in ("prev", "cons"))
+    return j * 4 + num if j >= 0.5 or (num == 2 and j > 0) else 0
+
+
+def merge(data):
+    """Un seul calendrier : Forex Factory pour la semaine qu'il publie (avec les chiffres réels de Myfxbook), Myfxbook pour le reste."""
+    rates = data.get("rates") or {}
+    mfx = [{**e, "key": _key(e, rates), "src": "mfx"} for e in (data.get("calendar") or {}).get("events", [])]
+    ff = [{**e, "key": _key(e, rates), "src": "ff"} for e in (data.get("ff") or {}).get("events", [])]
+    if not ff:
+        return mfx, None
+    t0 = _time(min(e["t"] for e in ff))
+    t0 = t0.replace(hour=0, minute=0, second=0) - timedelta(days=(t0.weekday() + 1) % 7)
+    span = (t0 + timedelta(hours=5), t0 + timedelta(days=7, hours=5))  # semaine de New York
+    pairs = sorted(((s, i, j) for i, f in enumerate(ff) if f["ccy"] in HOME and f["impact"] != "Holiday" for j, m in enumerate(mfx)
+                    if (s := _same(f, f["key"], m, m["key"]))), reverse=True)
+    fi, mj = set(), set()
+    for _, i, j in pairs:
+        if i in fi or j in mj:
+            continue
+        fi.add(i)
+        mj.add(j)
+        f, m = ff[i], mfx[j]
+        f.update(key=m["key"], act=m["act"], prev=f["prev"] or m["prev"], cons=f["cons"] or m["cons"], maj=m["impact"] == "High")
+    rest = [m for j, m in enumerate(mfx) if j not in mj and (m["impact"] == "High" or not span[0] <= _time(m["t"]) < span[1])]
+    return sorted(ff + rest, key=lambda e: e["t"]), [x.strftime("%Y-%m-%dT%H:%M:%SZ") for x in span]
+
+
 def announcements(data, now=None):
-    """Annonces majeures passées (3 semaines) et à venir, une fiche par thème, pays et jour."""
+    return build(data, now)[0]
+
+
+def build(data, now=None):
+    """(annonces, calendrier). Une annonce = une fiche par thème, pays et jour ; imp : High, Medium ou Low."""
     now = now or datetime.now(timezone.utc)
     ind = (data.get("surprises") or {}).get("ind", [])
     ref = {(HOME[s["ccy"]], s["id"]): s for s in ind}
     raw = {}  # (pays, slug, jour) -> publication
+    fixed = set()  # jours couverts par Forex Factory : son niveau d'impact fait foi
 
     def add(place, slug, t, exact, ccy, name, prev, cons, act, impact):
         key = (place, slug, t.strftime("%Y-%m-%d"))
@@ -103,18 +182,23 @@ def announcements(data, now=None):
         for k, v in (("prev", prev), ("cons", cons), ("act", act)):
             if split_unit(v)[0] is not None:
                 cur[k] = v
-        if impact == "High":
-            cur["impact"] = "High"
+        if key not in fixed and RANK[impact] > RANK[cur["impact"]]:
+            cur["impact"] = impact
+        return key
 
-    cal = data.get("calendar") or {}
-    for e in cal.get("events", []):
-        t = datetime.fromisoformat(e["t"].replace("Z", "+00:00"))
-        path = e.get("path") or ""
-        place, slug = path.split("/") if path.count("/") == 1 else (
-            HOME[e["ccy"]], re.sub(r"[^a-z0-9]+", "-", e["event"].lower()).strip("-"))
+    cal, span = merge(data)
+    for e in cal:
+        if e["ccy"] not in HOME or e["impact"] == "Holiday":
+            continue
+        place, slug = e["key"]
         name = re.sub(r"\s*\([^)]*\)$", "", e["event"])
-        if e["impact"] == "High" or (place, slug) in ref:
-            add(place, slug, t, True, e["ccy"], name, e["prev"], e["cons"], e["act"], e["impact"])
+        big = e.get("maj") or (place, slug) in ref
+        imp = e["impact"] or "Low"
+        if big:
+            imp = "High" if e["src"] == "mfx" else "Medium" if imp == "Low" else imp
+        e["raw"] = add(place, slug, _time(e["t"]), True, e["ccy"], name, e["prev"], e["cons"], e["act"], imp)
+        if e["src"] == "ff":
+            fixed.add(e["raw"])
     off = page_offset(ind)
     for s in ind:
         rel = s.get("rel", [])
@@ -133,31 +217,35 @@ def announcements(data, now=None):
             add(HOME[c], slug, datetime.fromisoformat(r["last"] + "T12:00:00+00:00"), False, c, "Taux directeur",
                 f"{r['prev']}%" if r["prev"] is not None else "", "", f"{r['rate']}%", "High")
 
-    groups = {}
+    groups, gid = {}, {}
     for (place, slug, d), x in raw.items():
         if x["t"] < now - timedelta(days=21):
             continue
-        fam = family(slug)
-        g = groups.setdefault((x["ccy"], place, fam or slug, d), [])
-        g.append((slug, x))
+        fam = "banque" if place == HOME[x["ccy"]] and _BANK.search(x["name"].lower()) else family(slug)
+        gid[(place, slug, d)] = f"{x['ccy']}|{place}|{fam or slug}|{d}"
+        groups.setdefault((x["ccy"], place, fam or slug, d), []).append((slug, x))
     out = []
     for (ccy, place, fam, d), items in groups.items():
         order = LEAD.get(fam, [])
-        items.sort(key=lambda i: (order.index(i[0]) if i[0] in order else 99, i[1]["impact"] != "High", i[0]))
+        top = max(RANK[y["impact"]] for _, y in items)
+        if top > 1:  # les publications mineures ne chargent pas la fiche d'une grosse annonce
+            items = [i for i in items if RANK[i[1]["impact"]] > 1]
+        items.sort(key=lambda i: (order.index(i[0]) if i[0] in order else 99, not family(i[0]), -RANK[i[1]["impact"]], i[0]))
         slug, x = items[0]
         best = next((i[1] for i in items if i[1]["exact"]), x)
-        f = family(slug)
+        f = family(slug) or (fam if fam == "banque" else None)
         figs = [_fig(s, "Taux directeur" if f == "banque" else y["name"], y["prev"], y["cons"], y["act"], ref.get((place, s)))
                 for s, y in items[:5]]
         if f == "banque":
             figs = figs[:1]
             figs[0].update(label="Taux directeur", gap=0.25)
-        out.append({"id": f"{ccy}|{place}|{fam}|{d}", "ccy": ccy, "fam": f or "autre",
+        out.append({"id": f"{ccy}|{place}|{fam}|{d}", "ccy": ccy, "fam": f or "autre", "imp": {3: "High", 2: "Medium"}.get(top, "Low"),
                     "title": OTHER.get(slug) or title(f, ccy, place, x["name"]),
                     "t": best["t"].strftime("%Y-%m-%dT%H:%M:%SZ"), "exact": best["exact"],
                     "figs": [g for g in figs if f or any(g[k] is not None for k in ("prev", "cons", "act"))]})
     out.sort(key=lambda e: e["t"])
-    return out
+    rows = [{k: e[k] for k in ("t", "ccy", "event", "impact", "prev", "cons", "act", "src")} | {"id": gid.get(e.get("raw"))} for e in cal]
+    return out, {"events": rows, "ff": span}
 
 
 class Notes:

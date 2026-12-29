@@ -86,7 +86,7 @@ Seuls le COT et la saisonnalité distinguent les deux indices : leurs scores son
 
 ## Sources
 
-Yahoo Finance, CFTC, OCDE, FRED, Myfxbook, ForexFactory (secours du calendrier). Yahoo, Myfxbook et ForexFactory ne
+Yahoo Finance, CFTC, OCDE, FRED, Myfxbook, Forex Factory (calendrier de la semaine). Yahoo, Myfxbook et ForexFactory ne
 sont pas des API officielles : si un site change, la source passe en erreur dans « Réglages » et le
 pilier est retiré du score. Usage personnel ; vérifie leurs conditions avant toute publication des données.
 
@@ -94,6 +94,8 @@ La clé FRED se met dans `config.json`, à côté de `app.py` : `{"fred_api_key"
 n'est pas dans ce dépôt. Sans clé, les rendements et le crédit sont absents, le reste fonctionne.
 
 ## Crédits
+
+Police Figtree, licence SIL Open Font 1.1 (https://github.com/erikdkennedy/figtree).
 
 Architecture inspirée de [fx-macro-edge-finder](https://github.com/OptiWealthSolutions/fx-macro-edge-finder)
 (OptiWealthSolutions) : blocs stratégique et tactique, z-scores entre devises, Ridge walk-forward avec embargo, placebo

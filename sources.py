@@ -397,20 +397,25 @@ def parse_calendar(h):
 def parse_ff(rows):
     out = []
     for r in rows:
-        if r.get("country") in CCY:
+        if r.get("country") in CCY + ["CNY"]:
             t = datetime.fromisoformat(r["date"]).astimezone(timezone.utc)
             out.append({"t": t.strftime("%Y-%m-%dT%H:%M:%SZ"), "ccy": r["country"], "country": "", "event": r["title"],
-                        "impact": r["impact"] if r["impact"] in ("High", "Medium", "Low") else "",
+                        "impact": r["impact"] if r["impact"] in ("High", "Medium", "Low", "Holiday") else "",
                         "prev": r.get("previous", ""), "cons": r.get("forecast", ""), "act": ""})
     return out
 
 
 def fetch_calendar():
-    try:
-        return {"src": "Myfxbook", "events": parse_calendar(get(MFX + "/forex-economic-calendar", 60)), "warn": []}
-    except SourceError as e:
-        ev = parse_ff(get_json("https://nfs.faireconomy.media/ff_calendar_thisweek.json"))
-        return {"src": "ForexFactory", "events": ev, "warn": [f"{e} ; secours ForexFactory (sans chiffres réels)"]}
+    return {"src": "Myfxbook", "events": parse_calendar(get(MFX + "/forex-economic-calendar", 60)), "warn": []}
+
+
+def fetch_ff():
+    """Export hebdomadaire officiel de Forex Factory : mis à jour une fois par heure, ne pas demander plus souvent."""
+    rows = get_json("https://nfs.faireconomy.media/ff_calendar_thisweek.json")
+    ev = parse_ff(rows) if isinstance(rows, list) else []
+    if not ev:
+        raise SourceError("Forex Factory : format inattendu")
+    return {"events": ev, "warn": []}
 
 
 def fetch_sentiment():

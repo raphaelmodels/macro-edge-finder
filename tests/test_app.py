@@ -168,6 +168,38 @@ class Desk(unittest.TestCase):
         self.assertTrue(any(x["fam"] == "activite" for x in a))
         self.assertEqual(len({x["id"] for x in a}), len(a))
 
+    def test_forex_factory(self):
+        ff = lambda n, c, d, i, f="", p="": {"title": n, "country": c, "date": d, "impact": i, "forecast": f, "previous": p}
+        d = self.data()
+        m = lambda t, c, p, n, i, pr, co, ac: {"t": t, "ccy": c, "path": p, "country": "", "event": n, "impact": i, "prev": pr, "cons": co, "act": ac}
+        d["calendar"]["events"] += [m("2026-12-31T13:30:00Z", "USD", "united-states/initial-jobless-claims", "Initial Jobless Claims (Dec/26)", "High", "181K", "188K", "190K"),
+                                    m("2026-12-30T09:00:00Z", "EUR", "spain/inflation-rate-yoy", "Inflation Rate YoY (Dec)", "Medium", "4.1%", "3.7%", "3.5%")]
+        d["ff"] = {"events": S.parse_ff([
+            ff("Bank Holiday", "GBP", "2026-12-28T03:00:00-05:00", "Holiday"), ff("Spanish Flash CPI y/y", "EUR", "2026-12-30T04:00:00-05:00", "Low", "3.7%", "4.1%"),
+            ff("FOMC Meeting Minutes", "USD", "2026-12-30T14:00:00-05:00", "High"), ff("Manufacturing PMI", "CNY", "2026-12-30T20:30:00-05:00", "Low", "49.4", "49.4"),
+            ff("Unemployment Claims", "USD", "2026-12-31T08:30:00-05:00", "Low", "188K", "181K"), ff("President Trump Speaks", "USD", "2026-12-28T09:30:00-05:00", "Medium")])}
+        a, cal = desk.build(d, self.NOW)
+        by = {e["event"]: e for e in cal["events"]}
+        self.assertEqual((by["Unemployment Claims"]["act"], by["Spanish Flash CPI y/y"]["act"]), ("190K", "3.5%"))
+        self.assertNotIn("Initial Jobless Claims (Dec/26)", by)
+        self.assertIsNone(by["Bank Holiday"]["id"])
+        self.assertIsNone(by["Manufacturing PMI"]["id"])
+        A = {x["id"]: x for x in a}
+        self.assertEqual(A[by["FOMC Meeting Minutes"]["id"]]["title"], "Minutes de la Fed")
+        self.assertEqual(by["Unemployment Claims"]["id"], "USD|united-states|initial-jobless-claims|2026-12-31")
+        self.assertEqual(A[by["Unemployment Claims"]["id"]]["imp"], "Medium")
+        self.assertEqual(A[by["President Trump Speaks"]["id"]]["imp"], "Medium")
+        self.assertIn("ISM Manufacturing PMI (Dec)", " ".join(by))  # semaine suivante : Myfxbook
+
+    def test_ff_bank_day(self):
+        rows = [("Federal Funds Rate", "High", "4.25%", "4.25%"), ("FOMC Statement", "High", "", ""), ("FOMC Press Conference", "High", "", "")]
+        d = {"rates": {"USD": {"slug": "fed-interest-rate-decision", "rate": 4.25, "prev": 4.25}}, "ff": {"events": S.parse_ff(
+            [{"title": n, "country": "USD", "date": "2027-01-27T14:00:00-05:00", "impact": i, "forecast": f, "previous": p} for n, i, f, p in rows])}}
+        a, cal = desk.build(d, self.NOW)
+        self.assertEqual(len(a), 1)
+        self.assertEqual((a[0]["title"], a[0]["figs"][0]["cons"]), ("Décision de la Fed", 4.25))
+        self.assertEqual({e["id"] for e in cal["events"]}, {a[0]["id"]})
+
     def test_no_time_without_calibration(self):
         d = self.data()
         d["surprises"]["ind"] = [{"ccy": "NZD", "id": "business-nz-pmi", "label": "PMI", "sign": 1, "rows": [],

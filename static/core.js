@@ -31,7 +31,7 @@ const wkMon=id=>{const[y,w]=id.split("-S").map(Number),m=monday(new Date(y,0,4,1
 const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const wkName=id=>{const m=wkMon(id),v=addD(m,4);return `Semaine du ${m.toLocaleDateString("fr-FR",{day:"numeric",month:m.getMonth()===v.getMonth()?undefined:"long"})} au ${v.toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"})}`.replace(/\b1(?= [a-zéû]|$| au)/g,"1er")};
 
-let D=null,N={event:{},thesis:{},trade:{},week:{}},down=0,route=[],dirtyW=false;
+let D=null,N={event:{},thesis:{},trade:{},week:{},bpcve:{}},down=0,route=[],dirtyW=false;
 let sel=ls.g("sel",null),only=ls.g("only",false),fc=ls.g("fc",""),imp=ls.g("imp","High");
 document.documentElement.dataset.theme=ls.g("theme",matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light");
 async function api(u,b){const r=await fetch(u,b===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b),keepalive:JSON.stringify(b).length<6e4});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
@@ -90,17 +90,18 @@ function download(name,text,type){const a=document.createElement("a");a.href=URL
 
 /* ---- navigation ---- */
 const go=(...p)=>{location.hash="#/"+p.map(encodeURIComponent).join("/")},href=(...p)=>"#/"+p.map(encodeURIComponent).join("/");
-const NAV=[["Mon carnet",[["semaine","Ma semaine"],["annonces","Annonces"],["theses","Thèses"],["journal","Journal"],["weekly","Weekly report"]]],
- ["Marchés",[["scores","Scores"],["devises","Devises"],["positions","Positionnement"],["macro","Macro et taux"]]],["Modèle",[["validation","Validation"],["reglages","Réglages"]]]];
+const NAV=[["semaine","Semaine"],["bpcve","BPCVE"],["annonces","Annonces"],["theses","Thèses"],["journal","Journal"],["weekly","Weekly"],["scores","Marchés"]];
+const SUB=[["scores","Scores"],["devises","Devises"],["positions","Positionnement"],["macro","Macro et taux"]];
 const VIEW={},ACT={};
 function render(top){if(!D)return;charts={};cur=null;
  route=location.hash.slice(2).split("/").filter(Boolean).map(decodeURIComponent);if(!VIEW[route[0]])route=["semaine"];
  const todo=typeof todos==="function"?todos().length:0;
- $("#nav").innerHTML=NAV.map(([g,l])=>`<div>${g}</div>`+l.map(([k,n])=>`<a href="#/${k}" ${k===route[0]?'aria-current="page"':""}>${n}${k==="semaine"&&todo?`<b data-t="À faire">${todo}</b>`:""}</a>`).join("")).join("");
- $("#mkt").innerHTML=Object.entries(D.board?.mkt||{}).map(([k,v])=>`<span><span class="mut">${esc(k==="OR"?"Or":k)}</span> <b>${f(v.last,v.last<1000?2:0)}</b> <span class="${cl(v.chg)}">${sg(v.chg,2)} %</span></span>`).join("");
- const m=$("#main"),y=scrollY,keep=[...m.querySelectorAll(".scroll")].map(e=>[e.scrollLeft,e.scrollTop]),op=[...m.querySelectorAll("details")].map(e=>e.open),fp=document.activeElement?.closest?.("#main")&&(document.activeElement.dataset.p||document.activeElement.dataset.set);
+ const mk=SUB.some(x=>x[0]===route[0]),lk=(L,on)=>L.map(([k,n])=>`<a href="#/${k}" ${on(k)?'aria-current="page"':""}>${n}${k==="semaine"&&todo?`<b data-t="À faire">${todo}</b>`:""}</a>`).join("");
+ $("#nav").innerHTML=lk(NAV,k=>k===route[0]||k==="scores"&&mk||k==="bpcve"&&route[0]==="memo");$("#sub").innerHTML=mk?lk(SUB,k=>k===route[0]):"";$("#menu").open=false;
+ $("#mkt").innerHTML=!mk?"":Object.entries(D.board?.mkt||{}).map(([k,v])=>`<span><span class="mut">${esc(k==="OR"?"Or":k)}</span> <b>${f(v.last,v.last<1000?2:0)}</b> <span class="${cl(v.chg)}">${sg(v.chg,2)} %</span></span>`).join("");
+ const m=$("#main"),y=scrollY,keep=[...m.querySelectorAll(".scroll")].map(e=>[e.scrollLeft,e.scrollTop]),op=Object.fromEntries([...m.querySelectorAll("details")].map((e,i)=>[route[0]+(e.dataset.k??i),e.open])),fp=document.activeElement?.closest?.("#main")&&(document.activeElement.dataset.p||document.activeElement.dataset.set);
  try{m.innerHTML=VIEW[route[0]](...route.slice(1))}catch(e){console.error(e);m.innerHTML=wait("Cet écran n'a pas pu s'afficher. Tes fiches sont intactes ; change de rubrique ou relance l'app.")}
- if(top)scrollTo(0,0);else{m.querySelectorAll(".scroll").forEach((e,i)=>{if(keep[i]){e.scrollLeft=keep[i][0];e.scrollTop=keep[i][1]}});m.querySelectorAll("details").forEach((e,i)=>{if(op[i])e.open=true});scrollTo(0,y);
+ if(top)scrollTo(0,0);else{m.querySelectorAll(".scroll").forEach((e,i)=>{if(keep[i]){e.scrollLeft=keep[i][0];e.scrollTop=keep[i][1]}});m.querySelectorAll("details").forEach((e,i)=>{const o=op[route[0]+(e.dataset.k??i)];if(o!=null)e.open=o});scrollTo(0,y);
   if(fp)[...m.querySelectorAll("[data-p],[data-set]")].find(x=>(x.dataset.p||x.dataset.set)===fp)?.focus({preventScroll:true})}
  live()}
 let appV=null,upding=false;
@@ -110,7 +111,7 @@ async function doUpdate(){await flush();if(Q.size){toast("Une fiche n'est pas en
  try{await api("/api/update",{})}catch(e){upding=false;b.dataset.h="";toast("La mise à jour a échoué. Ta version actuelle est intacte.");return}
  for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,700));try{if((await api("/api/ping")).version!==appV){location.reload();return}}catch{}}
  b.textContent="L'app n'a pas redémarré : relance-la depuis le Bureau. Ton carnet est intact."}
-function live(){const e=$("#live");if(!D)return;updBar();if(down>1){e.textContent=Q.size?"App arrêtée : relance-la, tes dernières modifications seront alors enregistrées":"App arrêtée : relance-la";return}
+function live(){const e=$("#live");if(!D)return;updBar();e.classList.toggle("alert",down>1);if(down>1){e.textContent=Q.size?"App arrêtée : relance-la, tes dernières modifications seront alors enregistrées":"App arrêtée : relance-la";return}
  const p=D.status[0],b=D.status.filter(s=>s.busy).length;e.textContent=(Q.size?"Enregistrement… ":cur?"Enregistré. ":"")+(p.t?`Prix ${ago(p.t)}`:"Prix en attente")+(b?`, ${b} source${b>1?"s":""} en cours`:"")}
 const typing=()=>{const a=document.activeElement;return a?.closest?.("#main")&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=="checkbox"};
 let sig="";
@@ -128,7 +129,7 @@ document.addEventListener("click",async e=>{const q=s=>e.target.closest(s);let t
  if((t=q("[data-set]"))&&cur){const[p,v]=t.dataset.set.split(/=(.*)/s);put(obj(),p,String(at(obj(),p)??"")===v?"":v);touch(cur.kind,cur.id);render();return}
  if(t=q("[data-act]")){const[a,...r]=JSON.parse(t.dataset.act);await ACT[a]?.(...r);return}
  if(t=q("tr[data-go]")){location.hash=t.dataset.go;return}
- if(t=q("[data-p]")){sel=t.dataset.p;ls.s("sel",sel);if(route[0]!=="scores"){go("scores");return}render();if(innerWidth<1080)$("#det")?.scrollIntoView();return}
+ if(t=q("[data-p]")){sel=t.dataset.p;ls.s("sel",sel);if(route[0]!=="scores"){go("scores");return}render();if(innerWidth<=1020)$("#det")?.scrollIntoView();return}
  const i=e.target.id;
  if(i==="ref"){$("#live").textContent="Actualisation…";try{await api("/api/refresh",{})}catch{}}
  if(i==="theme"){const c=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=c;ls.s("theme",c)}
@@ -136,3 +137,4 @@ document.addEventListener("click",async e=>{const q=s=>e.target.closest(s);let t
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.target.dataset?.p||e.target.dataset?.go))e.target.click()});
 const act=(...a)=>`data-act="${esc(JSON.stringify(a))}"`;
 ACT.update=doUpdate;
+document.addEventListener("click",e=>{const m=$("#menu");if(m?.open&&!e.target.closest("#menu"))m.open=false});

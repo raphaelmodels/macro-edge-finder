@@ -1,0 +1,34 @@
+"use strict";
+/* Aide-mémoire : un par lettre du BPCVE et un par étape d'une annonce. Les rappels personnels sont gardés dans la fiche bpcve/memo. */
+const MEMO={
+ B:{q:["Croissance, inflation, emploi : dans chaque zone, ça accélère ou ça ralentit ?","Quelle banque centrale est la plus hawkish ? Laquelle est la plus dovish ?","Marché en risk-on ou en risk-off ? Qui en profite ?","Quelle devise forte puis-je opposer à quelle devise faible ?","Mon idée joue sur quelques jours, quelques semaines ou plusieurs mois ?"],
+  ex:"L'inflation américaine reste haute et l'emploi tient : la Fed peut rester dure plus longtemps que la Banque du Japon. Bullish USD, bearish JPY, à moyen terme.",
+  no:"Regarder le graphique d'abord, puis chercher une histoire macro qui va avec.",ck:["Mon scénario tient en trois phrases","J'ai une devise forte et une devise faible","Je sais ce qui me ferait changer d'avis"]},
+ P:{q:["Combien de hausses ou de baisses de taux sont déjà dans les taux courts ?","Quel est le consensus pour les prochains chiffres ?","Les spéculateurs sont-ils déjà tous du même côté ?","Le prix a-t-il déjà fait le mouvement que j'attends ?","En quoi ma vue est-elle différente de celle du marché ?"],
+  ex:"Tout le monde attend une hausse de la BCE en mars. Si elle arrive seule, l'euro peut ne pas bouger. Mon écart : je pense que la BCE en annoncera une deuxième.",
+  no:"Trader une bonne nouvelle que tout le monde connaît. Déjà pricée, elle peut faire baisser l'actif.",ck:["Je peux dire ce que le marché attend","Je peux dire en quoi je suis en désaccord","Le mouvement n'est pas déjà fait"]},
+ C:{q:["Quel événement peut forcer le marché à changer d'avis ?","Quand tombe-t-il, et avec quel consensus ?","À partir de quel écart le chiffre devient-il une surprise ?","Que se passe-t-il au-dessus, conforme, en dessous ?","Un autre événement peut-il brouiller le signal le même jour ?"],
+  ex:"CPI américain mercredi, attendu à 3,4 %. À 3,6 % ou plus, les taux 2 ans montent et le dollar suit. Entre les deux, je ne fais rien.",
+  no:"Avoir raison sans catalyseur : la position dort et le marché bouge pour autre chose.",ck:["J'ai un événement précis, avec sa date","J'ai écrit mes trois scénarios","Je sais quand je ne fais rien"]},
+ V:{q:["Quelle paire oppose ma devise la plus forte à la plus faible ?","Le portage va-t-il dans mon sens si je garde la position ?","L'actif est-il assez liquide, avec un spread raisonnable ?","Réagit-il vraiment à mon catalyseur ?","Mes idées ouvertes jouent-elles deux fois le même pari ?"],
+  ex:"Je suis bearish USD et bullish EUR, neutre GBP. EUR/USD exprime mieux l'idée que GBP/USD.",
+  no:"Prendre EUR/USD par habitude, ou ouvrir trois paires en dollar en croyant se diversifier.",ck:["Les deux devises de la paire vont dans mon sens","Mes idées ne sont pas le même pari répété","Je sais pourquoi cet actif et pas un autre"]},
+ E:{q:["Qu'est-ce que je veux voir avant d'entrer ?","Où mon idée est-elle fausse ? C'est là que va le stop.","L'objectif vaut-il au moins deux fois le risque ?","Combien je perds, en euros, si le stop est touché ?","Qu'est-ce que je fais avant une grosse annonce : garder, réduire, sortir ?"],
+  ex:"Compte de 10 000 €, risque de 0,5 %, soit 50 €. Stop à 50 pips : je risque 1 € par pip. Taille = montant risqué ÷ (distance du stop × valeur d'un pip).",
+  no:"Placer le stop selon la perte qui arrange, ou le reculer une fois en position.",ck:["Stop, objectif et risque sont écrits","L'invalidation est un fait ou un niveau précis","Je peux perdre ce montant sans changer mon plan"]}};
+const MEMOA={veille:["Note le consensus et l'écart qui compte vraiment.","Demande-toi ce qui est déjà pricé : c'est ce qui décide de la réaction.","Écris tes trois scénarios, y compris celui où tu ne fais rien.","Fixe ton risque maximum maintenant, pas pendant l'annonce."],
+ jour:["Compare le chiffre au consensus, pas au précédent.","Regarde aussi la révision du mois d'avant et le détail (cœur, salaires).","Les premières secondes sont souvent trompeuses, et les spreads s'élargissent.","Vérifie que les taux 2 ans confirment avant de croire au mouvement du change.","Aucun scénario ne colle ? Tu ne trades pas."],
+ bilan:["Juge ta préparation, pas seulement le gain ou la perte.","Le chiffre était bon mais la réaction inverse ? Reviens à l'étape Pricing.","Garde une seule leçon, que tu peux appliquer la prochaine fois."]};
+const perso=k=>N.bpcve.memo?.[k]?.trim();
+const memoIn=k=>{const m=MEMO[k],p=perso(k);return `${p?`<p class="pre mine">${esc(p)}</p>`:""}<ul>${m.q.map(x=>`<li>${x}</li>`).join("")}</ul><p><b>Exemple inventé.</b> ${m.ex}</p><p><b>Le piège.</b> ${m.no}</p>`};
+const memoBox=(id,html,open=true)=>`<details class="memo" data-memo="${id}" data-k="memo-${id}" ${ls.g("memo-"+id,open)?"open":""}><summary>Aide-mémoire</summary>${html}</details>`;
+const memoL=(k,open)=>memoBox((open===false?"t":"")+k,memoIn(k),open);
+const memoA=s=>memoBox("a-"+s,`<ul>${MEMOA[s].map(x=>`<li>${x}</li>`).join("")}</ul>`);
+/* contrôle avant de passer à la lettre suivante, enregistré avec la semaine */
+const memoCk=k=>`<div class="ck"><b>Avant de continuer</b>${MEMO[k].ck.map((t,i)=>`<label><input type="checkbox" data-ck="ck.${k}.${i}" ${val_(`ck.${k}.${i}`)?"checked":""}> ${t}</label>`).join("")}</div>`;
+document.addEventListener("change",e=>{const p=e.target.dataset?.ck;if(p&&cur){put(obj(),p,e.target.checked?1:0);touch(cur.kind,cur.id)}});
+document.addEventListener("toggle",e=>{const i=e.target.dataset?.memo;if(i)ls.s("memo-"+i,e.target.open)},true);
+VIEW.memo=()=>{open_("bpcve","memo",()=>({created:Date.now()}));return `<p class="sm"><a href="#/bpcve">Mon BPCVE</a></p>`+head("Aide-mémoire BPCVE","La méthode sur une page. Ajoute tes propres rappels, par exemple tes notes de cours : ils s'affichent ensuite à chaque étape.",`<button class="pri" ${act("memoPdf")}>Enregistrer en PDF</button>`)+
+ `<section class="card">${BW.map(([k,n,q])=>`<div class="bp done"><b aria-hidden="true">${k}</b><div><h2>${n}</h2><p class="mut">${q}</p><div class="two memo-p"><div>${memoIn(k).replace(/^<p class="pre mine">[\s\S]*?<\/p>/,"")}</div><div>${fld("Mes rappels",area(k,"Ce que tu veux relire à chaque fois."))}</div></div></div></div>`).join("")}</section>
+ <section class="card gap"><h2>Autour d'une annonce</h2><div class="sc">${[["veille","La veille"],["jour","Le jour J"],["bilan","Le bilan"]].map(([s,t])=>`<div><h3>${t}</h3><ul class="sm">${MEMOA[s].map(x=>`<li>${x}</li>`).join("")}</ul></div>`).join("")}</div></section>`};
+ACT.memoPdf=()=>printDoc(["Aide-mémoire BPCVE","Biais, Pricing, Catalyseur, Véhicule, Exécution",[...BW.map(([k,n])=>[`${k}. ${n}`,[...MEMO[k].q.map(x=>"• "+x),"Le piège : "+MEMO[k].no,perso(k)&&"Mes rappels : "+perso(k)].filter(Boolean).join("\n")]),...[["veille","La veille"],["jour","Le jour J"],["bilan","Le bilan"]].map(([s,t])=>["Annonce : "+t.toLowerCase(),MEMOA[s].map(x=>"• "+x).join("\n")])]]);
