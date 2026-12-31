@@ -1,10 +1,12 @@
 """Données du terminal : univers d'actifs, séries intrajournalières, futures Fed funds, fils d'actualité, bougies."""
+import html
 import re
 import urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
+import press
 from sources import CCY, SourceError, _many, get, get_json
 
 # clé : (symbole Yahoo, nom, classe, décimales, série COT)
@@ -95,24 +97,30 @@ _MC = "FGHJKMNQUVXZ"
 def fetch_fedfut(now=None):
     now = now or datetime.now(timezone.utc)
     ks = [f"{now.year + (now.month - 1 + i) // 12}-{(now.month - 1 + i) % 12 + 1:02d}" for i in range(14)]
-    out, errs = _many(lambda k: _raw(f"ZQ{_MC[int(k[5:]) - 1]}{k[2:4]}.CBT", "5d", "1d")[0].get("regularMarketPrice"), ks)
-    px = {k: v for k, v in out.items() if isinstance(v, (int, float)) and 80 < v < 101}
+
+    def one(k):
+        m, _, q = _raw(f"ZQ{_MC[int(k[5:]) - 1]}{k[2:4]}.CBT", "5d", "1d")
+        return m.get("regularMarketPrice"), next((c for c in q.get("close") or [] if c), None)
+    out, errs = _many(one, ks)
+    good = lambda v: isinstance(v, (int, float)) and 80 < v < 101
+    px = {k: v[0] for k, v in out.items() if good(v[0])}
+    old = {k: v[1] for k, v in out.items() if good(v[1])}
     if len(px) < 3:
         raise SourceError("futures Fed funds indisponibles")
-    return {"px": px, "warn": []}
+    return {"px": px, "px5": old, "warn": []}
 
 
 # ------------------------------------------------------------------ fils d'actualité (RSS) : titre et lien seulement
-RSS = [("investingLive", "https://investinglive.com/feed/news", None),
+RSS = [("Wall Street Journal", "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain", None),
+       ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories", None),
+       ("FXStreet", "https://www.fxstreet.com/rss/news", None),
+       ("OilPrice", "https://oilprice.com/rss/main", None),
+       ("investingLive", "https://investinglive.com/feed/news", None),
        ("Fed", "https://www.federalreserve.gov/feeds/press_monetary.xml", "USD"),
        ("BCE", "https://www.ecb.europa.eu/rss/press.xml", "EUR"),
        ("Banque d'Angleterre", "https://www.bankofengland.co.uk/rss/news", "GBP"),
        ("Banque du Japon", "https://www.boj.or.jp/en/rss/whatsnew.xml", "JPY")]
-TAGS = {"USD": r"\bfed\b|fomc|\bus\b|u\.s\.|dollar|\busd|treasur|trump|wall street|nonfarm|\bism\b",
-        "EUR": r"\becb\b|euro|\beur|german|france|french|ital|spain|spanish|lagarde", "GBP": r"\bboe\b|\buk\b|british|sterling|\bgbp|bank of england|gilt",
-        "JPY": r"\bboj\b|japan|\byen\b|jpy|ueda|tokyo", "CHF": r"\bsnb\b|swiss|\bchf|franc\b", "CAD": r"\bboc\b|canad|\bcad\b|loonie",
-        "AUD": r"\brba\b|austral|\baud", "NZD": r"\brbnz\b|zealand|\bnzd|kiwi", "XAU": r"\bgold\b|bullion", "WTI": r"\boil\b|crude|opec|brent|\bwti\b",
-        "SPX": r"s&p|stocks|equit|nasdaq|dow jones|futures", "BTC": r"bitcoin|crypto"}
+PRESS = ("Wall Street Journal", "MarketWatch", "FXStreet", "OilPrice")  # on n'y garde que les titres qui parlent d'un actif suivi
 
 
 def _loc(e):
@@ -131,7 +139,7 @@ def parse_rss(txt, src, tag=None):
         if _loc(it) != "item":
             continue
         v = {_loc(x): (x.text or "").strip() for x in it}
-        link, title = v.get("link", ""), re.sub(r"\s+", " ", v.get("title", ""))
+        link, title = v.get("link", ""), re.sub(r"\s+", " ", html.unescape(v.get("title", ""))).strip()
         d = v.get("pubDate") or v.get("date") or ""
         if not title or not link.startswith("https://"):
             continue
@@ -140,24 +148,29 @@ def parse_rss(txt, src, tag=None):
             t = (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).timestamp()
         except (ValueError, TypeError):
             continue
-        low = title.lower()
-        tags = [k for k, p in TAGS.items() if re.search(p, low)]
-        if tag and tag not in tags:
-            tags.insert(0, tag)
-        out.append({"t": t, "src": src, "title": title[:240], "link": link, "tags": tags[:4]})
+        r = press.read(title, re.sub(r"<[^>]*>", " ", html.unescape(v.get("description", "")))[:900])
+        if src in PRESS and not r["tags"]:
+            continue
+        if tag and tag not in r["tags"]:
+            r["tags"].insert(0, tag)
+        out.append({"t": t, "src": src, "title": title[:240], "link": link, **r})
     return out
 
 
-def fetch_news():
+def fetch_news(old=None, now=None):
+    """Les fils ne gardent que quelques heures de titres : l'app conserve 32 jours, pour expliquer la semaine et le mois."""
+    now = now or datetime.now(timezone.utc).timestamp()
     out, errs = _many(lambda i: parse_rss(get(RSS[i][1], 20), RSS[i][0], RSS[i][2]), range(len(RSS)))
-    rows, seen = [], set()
-    for r in sorted((r for v in out.values() for r in v[:60]), key=lambda r: -r["t"]):
-        if r["title"].lower() not in seen:
-            seen.add(r["title"].lower())
-            rows.append(r)
-    if not rows:
+    if not any(out.values()):
         raise SourceError("aucun fil lisible")
-    return {"items": rows[:150], "warn": [e.split(" : ", 1)[-1] for e in errs]}
+    past = [{**r, **({} if "why" in r else press.read(r["title"]))} for r in (old or {}).get("items") or []]
+    rows, seen = [], set()
+    for r in sorted([r for v in out.values() for r in v[:60]] + past, key=lambda r: -r["t"]):
+        k = r["title"].lower()
+        if k not in seen and now - 32 * 86400 < r["t"] < now + 3600:
+            seen.add(k)
+            rows.append(r)
+    return {"items": rows[:900], "warn": [e.split(" : ", 1)[-1] for e in errs]}
 
 
 # ------------------------------------------------------------------ bougies, à la demande

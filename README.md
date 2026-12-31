@@ -86,7 +86,7 @@ Seuls le COT et la saisonnalité distinguent les deux indices : leurs scores son
 
 ## Sources
 
-Yahoo Finance, CFTC, OCDE, FRED, Myfxbook, Forex Factory (calendrier de la semaine), investingLive, Fed, BCE, Banque d'Angleterre et Banque du Japon (fils RSS). Yahoo, Myfxbook et ForexFactory ne
+Yahoo Finance, CFTC, OCDE, FRED, Myfxbook, Forex Factory (calendrier de la semaine), Wall Street Journal, MarketWatch, FXStreet, OilPrice, investingLive, Fed, BCE, Banque d'Angleterre et Banque du Japon (fils RSS). Yahoo, Myfxbook et ForexFactory ne
 sont pas des API officielles : si un site change, la source passe en erreur dans « Réglages » et le
 pilier est retiré du score. Usage personnel ; vérifie leurs conditions avant toute publication des données.
 

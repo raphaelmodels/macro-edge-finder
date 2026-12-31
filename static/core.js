@@ -91,16 +91,18 @@ function download(name,text,type){const a=document.createElement("a");a.href=URL
 
 /* ---- navigation ---- */
 const go=(...p)=>{location.hash="#/"+p.map(encodeURIComponent).join("/")},href=(...p)=>"#/"+p.map(encodeURIComponent).join("/");
-const NAV=[[["semaine","Semaine"],["bpcve","BPCVE"],["theses","Thèses"],["brief","Brief"],["journal","Journal"],["weekly","Weekly"]],
- [["scores","Scores"],["graphique","Graphique"],["marches","Marchés"],["tendance","Tendance"],["micro","Micro"],["saisons","Saisons"],["cot","COT"],["macro","Macro"],["fx","FX"],["commodities","Commodities"],["divergences","Divergences"]],
- [["infos","Infos"],["annonces","Calendrier"]]];
+const NAV=[["Mon carnet",[["semaine","Semaine"],["bpcve","BPCVE"],["theses","Thèses"],["brief","Brief"],["journal","Journal"],["weekly","Weekly"]]],
+ ["Marchés",[["scores","Scores"],["graphique","Graphique"],["marches","Marchés"],["tendance","Tendance"],["micro","Micro"],["saisons","Saisons"],["cot","COT"],["macro","Macro"],["fx","FX"],["commodities","Commodities"],["divergences","Divergences"]]],
+ ["Actualité",[["infos","Infos"],["annonces","Calendrier"]]]];
+const NOF={devises:"scores",memo:"bpcve"};
 const WIDE=["brief","graphique","marches","tendance","micro","saisons","cot","macro","fx","commodities","divergences","infos"],ALIAS={positions:"cot",calendrier:"annonces"};
 const VIEW={},ACT={};
 function render(top){if(!D)return;charts={};cur=null;
  route=location.hash.slice(2).split("/").filter(Boolean).map(decodeURIComponent);if(ALIAS[route[0]])route[0]=ALIAS[route[0]];if(!VIEW[route[0]])route=["semaine"];document.body.classList.toggle("term",WIDE.includes(route[0]));
  const todo=typeof todos==="function"?todos().length:0;
- const mk=["scores","devises"].includes(route[0]),lk=(L,on)=>L.map(([k,n])=>`<a href="#/${k}" ${on(k)?'aria-current="page"':""}>${n}${k==="semaine"&&todo?`<b data-t="À faire">${todo}</b>`:""}</a>`).join("");
- $("#nav").innerHTML=NAV.map(g=>`<span>${lk(g,k=>k===route[0]||k==="scores"&&route[0]==="devises"||k==="bpcve"&&route[0]==="memo")}</span>`).join("");$("#sub").innerHTML=mk?lk([["scores","Par actif"],["devises","Par devise"]],k=>k===route[0]):"";document.querySelectorAll("[data-theme-set]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.themeSet===document.documentElement.dataset.theme)));if(top!==false)$("#nav [aria-current]")?.scrollIntoView({block:"nearest",inline:"nearest"});$("#menu").open=false;
+ const mk=["scores","devises"].includes(route[0]),lk=(L,on)=>L.map(([k,n])=>`<a href="#/${k}" ${on(k)?'aria-current="page"':""}>${n}</a>`).join("");
+ $("#nav").innerHTML=NAV.map(([g,L])=>`<span role="group" aria-label="${g}">${L.map(([k,n])=>`<a href="#/${k}" ${k===(NOF[route[0]]??route[0])?'aria-current="page"':""}>${n}${k==="semaine"&&todo?`<b data-t="À faire">${todo}</b>`:""}</a>`).join("")}</span>`).join("");
+ $("#sub").innerHTML=mk?lk([["scores","Par actif"],["devises","Par devise"]],k=>k===route[0]):"";document.querySelectorAll("[data-theme-set]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.themeSet===document.documentElement.dataset.theme)));if(top!==false)$("#nav [aria-current]")?.scrollIntoView({block:"nearest",inline:"nearest"});$("#menu").open=false;
  $("#mkt").innerHTML=!mk?"":Object.entries(D.board?.mkt||{}).map(([k,v])=>`<span><span class="mut">${esc(k==="OR"?"Or":k)}</span> <b>${f(v.last,v.last<1000?2:0)}</b> <span class="${cl(v.chg)}">${sg(v.chg,2)} %</span></span>`).join("");
  const m=$("#main"),y=scrollY,keep=[...m.querySelectorAll(".scroll")].map(e=>[e.scrollLeft,e.scrollTop]),op=Object.fromEntries([...m.querySelectorAll("details")].map((e,i)=>[route[0]+(e.dataset.k??i),e.open])),fp=document.activeElement?.closest?.("#main")&&(document.activeElement.dataset.p||document.activeElement.dataset.set);
  try{m.innerHTML=VIEW[route[0]](...route.slice(1))}catch(e){console.error(e);m.innerHTML=wait("Cet écran n'a pas pu s'afficher. Tes fiches sont intactes ; change de rubrique ou relance l'app.")}

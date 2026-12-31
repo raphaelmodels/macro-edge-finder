@@ -31,7 +31,7 @@ RELEASE = updater.release()
 VERSION = RELEASE["version"]
 SCHEMA = 3  # à augmenter quand le format des données mises en cache change
 STATIC = {"/": "index.html", "/index.html": "index.html", "/style.css": "style.css", "/core.js": "core.js",
-          "/market.js": "market.js", "/desk.js": "desk.js", "/bpcve.js": "bpcve.js", "/memo.js": "memo.js", "/term.js": "term.js"}
+          "/market.js": "market.js", "/desk.js": "desk.js", "/bpcve.js": "bpcve.js", "/memo.js": "memo.js", "/term.js": "term.js", "/why.js": "why.js"}
 IDLE_EXIT = 15 * 60  # l'app se ferme seule 15 min après la fermeture de la fenêtre
 
 # source : (fonction, fraîcheur en secondes, libellé)
@@ -50,7 +50,7 @@ SOURCES = {
     "intra": (lambda: feeds.fetch_intra(), 2 * 60, "Devises sur 24 h (Yahoo Finance)"),
     "hourly": (lambda: feeds.fetch_hourly(), 30 * 60, "Devises heure par heure (Yahoo Finance)"),
     "fedfut": (lambda: feeds.fetch_fedfut(), 15 * 60, "Futures Fed funds (Yahoo Finance)"),
-    "news": (lambda: feeds.fetch_news(), 10 * 60, "Infos (investingLive et banques centrales)"),
+    "news": (lambda: feeds.fetch_news(STORE.data.get("news")), 10 * 60, "Presse (WSJ, MarketWatch, FXStreet, OilPrice, investingLive, banques centrales)"),
     "long": (lambda: feeds.fetch_long(), 12 * 3600, "Saisonnalité 10 ans (Yahoo Finance)"),
 }
 TERMINAL = ("univ", "intra", "hourly", "fedfut", "news", "long")  # n'entrent pas dans le score : pas de recalcul du modèle

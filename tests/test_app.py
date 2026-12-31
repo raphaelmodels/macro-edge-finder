@@ -283,12 +283,63 @@ class Terminal(unittest.TestCase):
         for d in ({}, self.univ()):
             json.dumps(terminal.build(d, None, date(2026, 12, 31)), allow_nan=False)
 
+    def test_liens(self):
+        import terminal
+        rnd = random.Random(4)
+        ds = [(date(2026, 1, 1) + timedelta(i)).isoformat() for i in range(120)]
+        y, spx, dxy = [4.0], [100.0], [100.0]
+        for _ in ds[1:]:
+            e = rnd.gauss(0, 1)
+            y.append(y[-1] + e * .03); dxy.append(dxy[-1] * math.exp(e * .003)); spx.append(spx[-1] * math.exp(rnd.gauss(0, .01)))
+        r = terminal.links_to_drivers({"US10Y": (ds, y), "DXY": (ds, dxy), "SPX": (ds, spx)})
+        self.assertGreater(r["DXY"]["US10Y"], .95)
+        self.assertNotIn("DXY", r["DXY"])
+        self.assertEqual(terminal.links_to_drivers({}), {})
+
+    def test_fed_shift(self):
+        import terminal
+        f = {"px": {f"2027-0{i}": 96.0 for i in range(1, 7)}, "px5": {f"2027-0{i}": 96.1 for i in range(1, 7)}}
+        self.assertAlmostEqual(terminal.fed_shift(f, date(2026, 12, 31)), 10.0)
+        self.assertIsNone(terminal.fed_shift({}, date(2026, 12, 31)))
+        self.assertIsNone(terminal.fed_shift(None, date(2026, 12, 31)))
+
     def test_rss(self):
         import feeds
         x = '<rss><channel><item><title><![CDATA[Fed holds, gold jumps]]></title><link>https://a.b/c</link><pubDate>Thu, 31 Dec 2026 06:20:09 GMT</pubDate></item><item><title>x</title><link>javascript:alert(1)</link><pubDate>Thu, 31 Dec 2026 06:20:09 GMT</pubDate></item></channel></rss>'
         r = feeds.parse_rss(x, "T")
         self.assertEqual([(i["title"], i["tags"]) for i in r], [("Fed holds, gold jumps", ["USD", "XAU"])])
         self.assertRaises(S.SourceError, feeds.parse_rss, '<!DOCTYPE a [<!ENTITY b "c">]><rss/>', "T")
+
+    def test_presse(self):
+        import press
+        for t, s, d, w in [
+            ("Euro falls as US Dollar extends rally", "EUR", -1, ["la hausse du dollar"]),
+            ("Oil rallies on escalating Hormuz incidents", "WTI", 1, ["les tensions au Moyen-Orient"]),
+            ("Gold gains but hawkish Fed limits upside", "XAU", 1, []),  # la Fed joue contre : ce n'est pas la raison
+            ("Euro rises as Japanese Yen weakens despite intervention fears", "EUR", 1, ["la faiblesse du yen"]),
+            ("Canadian Dollar strengthens as oil prices rebound", "CAD", 1, ["la hausse du pétrole"]),
+            ("Gold slips on Fed hike bets", "XAU", -1, ["une Fed attendue plus dure"]),
+            ("Treasuries rally as inflation cools", "US10Y", -1, ["l'inflation"]),
+            ("Indian Rupee weakens further as oil prices bounce back", None, 0, []),
+            ("How to pay for college", None, 0, []),
+        ]:
+            r = press.read(t)
+            self.assertEqual((r["s"], r["d"], r["why"]), (s, d, w), t)
+        self.assertEqual(press.read("Silver edges up", "Silver rose on Thursday after Iran closed the strait.")["why"], ["les tensions au Moyen-Orient"])
+
+    def test_presse_archive(self):
+        import feeds
+        now = 1.8e9
+        old = {"items": [{"t": now - 5 * 86400, "src": "FXStreet", "title": "Gold falls as Dollar rises", "link": "https://a.b", "tags": ["XAU"]},
+                         {"t": now - 40 * 86400, "src": "FXStreet", "title": "Vieux", "link": "https://a.b", "tags": []}]}
+        g = feeds.get
+        feeds.get = lambda *a: "<rss><item><title>Oil&amp;#39;s rise</title><link>https://x.y</link><pubDate>Fri, 15 Jan 2027 07:00:00 GMT</pubDate></item></rss>"
+        try:
+            r = feeds.fetch_news(old, now)["items"]
+        finally:
+            feeds.get = g
+        self.assertEqual([i["title"] for i in r], ["Oil's rise", "Gold falls as Dollar rises"])
+        self.assertEqual(r[1]["why"], ["la hausse du dollar"])
 
     def test_symbol(self):
         import feeds

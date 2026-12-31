@@ -354,6 +354,8 @@ def cot(data, today):
                  d4=r4(s["d4"], 1), pct=round(s["pct"]))
         if len(w) >= 6 and w[4] is not None:
             s["comm"] = r4((w[4] - w[5]) / w[3] * 100, 1)
+        if len(rows) > 4:  # qui a bougé en 4 semaines : les acheteurs ou les vendeurs ?
+            s["dl"], s["ds"] = round(w[1] - rows[-5][1]), round(w[2] - rows[-5][2])
         s["from"] = rows[-len(s["hist"])][0]
         out[k] = s
     return out
@@ -407,6 +409,38 @@ def pricing(fut, today):
     for x in out:
         x["cum"] = r4((x["after"] - base) * 100, 1)
     return out or None
+
+
+def fed_shift(fut, today):
+    """Variation sur 5 séances du taux attendu dans six mois environ, en points de base."""
+    a, b = (fut or {}).get("px") or {}, (fut or {}).get("px5") or {}
+    ks = sorted(k for k in a if k in b and k > today.strftime("%Y-%m"))[:6]
+    return r4((b[ks[-1]] - a[ks[-1]]) * 100, 1) if len(ks) >= 3 else None
+
+
+# ------------------------------------------------------------------ explications : liens mesurés avec les grands moteurs
+DRIVERS = ["US10Y", "DXY", "SPX", "NDX", "VIX", "WTI", "HG", "XAU", "ZC", "BTC"]
+
+
+def links_to_drivers(S, n=60):
+    """Corrélation quotidienne sur 60 séances de chaque actif, et de chaque devise, avec les grands moteurs."""
+    D = {d: dict(zip(S[d][0][1:], rets(d, S[d][1]))) for d in DRIVERS if d in S}
+    R = {k: dict(zip(ds[1:], rets(k, p))) for k, (ds, p) in S.items()}
+    if all(p in R for p in PAIRS):
+        for c in CCY:  # panier : moyenne des paires de la devise
+            ps = [(p, 1 if p[:3] == c else -1) for p in PAIRS if c in (p[:3], p[3:])]
+            R[c] = {d: sum(s * R[p][d] for p, s in ps) / 7 for d in R[ps[0][0]]}
+    out = {}
+    for k, r in R.items():
+        o = {}
+        for d, x in D.items():
+            if d != k:
+                ds = sorted(set(r) & set(x))[-n:]
+                c = corr([r[i] for i in ds], [x[i] for i in ds])
+                if c is not None and abs(c) >= 0.15:
+                    o[d] = round(c, 2)
+        out[k] = o
+    return out
 
 
 # ------------------------------------------------------------------ divergences
@@ -480,7 +514,7 @@ def build(data, board, today=None):
     for k, (ds, p) in S.items():
         r = rets(k, p)
         sd = pstdev(r[-60:]) if len(r) >= 60 else None
-        assets[k] = {"last": p[-1], "ch": perf(k, ds, p), "sig": r4(abs(r[-1]) / sd, 1) if sd else None, "sp": [float(f"{x:.6g}") for x in p[-60:]],
+        assets[k] = {"last": p[-1], "ch": perf(k, ds, p), "sig": r4(abs(r[-1]) / sd, 1) if sd else None, "sd": r4(sd * 100, 4) if sd else None, "sp": [float(f"{x:.6g}") for x in p[-60:]],
                      "date": ds[-1], "hi": max(p[-252:]), "lo": min(p[-252:])}
     seas = seasons(long_series(data), today) if data.get("long") else {}
     cots = cot(data, today)
@@ -498,5 +532,5 @@ def build(data, board, today=None):
             v = [A[d] - B[d] if mul is None else A[d] / B[d] * mul for d in ds]
             ratio[n] = {"t": ds[::3] + [ds[-1]], "v": [r4(x, 3) for x in v[::3] + [v[-1]]], "pct": round(sum(x <= v[-1] for x in v) / len(v) * 100)}
     return {"names": names(), "assets": assets, "fx": fx(data), "trend": tr, "micro": micro(S) if S else None, "seas": seas, "cot": cots,
-            "div": divergences(S, board, cots, tr) if S else None, "price": pricing(data.get("fedfut"), today), "comm": comm, "ratio": ratio,
+            "div": divergences(S, board, cots, tr) if S else None, "price": pricing(data.get("fedfut"), today), "comm": comm, "ratio": ratio, "rho": links_to_drivers(S) if S else {}, "dfed": fed_shift(data.get("fedfut"), today),
             "news": (data.get("news") or {}).get("items") or []}

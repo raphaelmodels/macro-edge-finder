@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "files": [
     "app.py",
     "desk.py",
@@ -16,9 +16,9 @@
     "static/memo.js",
     "feeds.py",
     "terminal.py",
-    "static/term.js"
+    "static/term.js",
+    "static/why.js",
+    "press.py"
   ],
-  "notes": [
-    "Nouveau terminal : FX, Marchés, Tendance, Micro, Saisons, COT, Commodities, Divergences, Graphique, Infos et Brief."
-  ]
+  "notes": "Interface plus claire et plus aérée. Un « Pourquoi » dans chaque onglet, avec ce qu'écrit la presse financière."
 }
