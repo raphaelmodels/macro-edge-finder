@@ -321,6 +321,8 @@ class Terminal(unittest.TestCase):
             ("Gold slips on Fed hike bets", "XAU", -1, ["une Fed attendue plus dure"]),
             ("Treasuries rally as inflation cools", "US10Y", -1, ["l'inflation"]),
             ("Indian Rupee weakens further as oil prices bounce back", None, 0, []),
+            ("U.S. Stocks Extend Losses as Fed hike bets grow", "SPX", -1, ["une Fed attendue plus dure"]),
+            ("Gold pares losses", "XAU", 1, []),
             ("How to pay for college", None, 0, []),
         ]:
             r = press.read(t)

@@ -17,8 +17,8 @@ ASSETS = {
 _AS = {k: re.compile(p) for k, p in ASSETS.items()}
 _OTHER = re.compile(r"\b(canadian|australian|new zealand|hong kong|singapore|taiwan) dollar")
 
-_UP = r"ris(?:e|es|ing|en)|rose|gain(?:s|ed)?|rall(?:y|ies|ied)|climb(?:s|ed)?|jump(?:s|ed)?|surg(?:e|es|ed)|advanc(?:e|es|ed)|strengthen(?:s|ed)?|rebound(?:s|ed)?|recover(?:s|ed)?|higher|soar(?:s|ed)?|bounc(?:e|es|ed)|trims? losses|firms?|up|highs?"
-_DN = r"fall(?:s|ing|en)?|fell|drop(?:s|ped)?|slip(?:s|ped)?|slid(?:e|es)?|declin(?:e|es|ed)|weaken(?:s|ed)?|retreat(?:s|ed)?|sink(?:s)?|sank|tumbl(?:e|es|ed)|plung(?:e|es|ed)|lower|div(?:e|es|ed)|los(?:e|es|t)|sell-?off|slump(?:s|ed)?|eas(?:e|es|ed)|dip(?:s|ped)?|trims? gains|pares? gains|under pressure|depreciat\w*|down|lows?"
+_UP = r"ris(?:e|es|ing|en)|rose|gain(?:s|ed)?|rall(?:y|ies|ied)|climb(?:s|ed)?|jump(?:s|ed)?|surg(?:e|es|ed)|advanc(?:e|es|ed)|strengthen(?:s|ed)?|rebound(?:s|ed)?|recover(?:s|ed)?|higher|soar(?:s|ed)?|bounc(?:e|es|ed)|(?:trims?|pares?|erases?|recoups?) losses|firms?|up|highs?"
+_DN = r"fall(?:s|ing|en)?|fell|drop(?:s|ped)?|slip(?:s|ped)?|slid(?:e|es)?|declin(?:e|es|ed)|weaken(?:s|ed)?|retreat(?:s|ed)?|sink(?:s)?|sank|tumbl(?:e|es|ed)|plung(?:e|es|ed)|lower|div(?:e|es|ed)|los(?:e|es|t|ses)|sell-?off|slump(?:s|ed)?|eas(?:e|es|ed)|dip(?:s|ped)?|trims? gains|pares? gains|under pressure|depreciat\w*|down|lows?"
 _DIR = re.compile(rf"\b(?:(?P<u>{_UP})|(?P<d>{_DN}))\b")
 # ce qui suit ces mots joue contre le mouvement décrit
 _AGAINST = re.compile(r"\b(?:despite|but|although|though|even as|even though|while|however|in spite of|limits?|caps?|capped)\b.*")
@@ -54,7 +54,7 @@ THEMES = [
     ("les chiffres de l'emploi", r"payroll|\bnfp\b|jobless|unemployment|jobs (?:report|data)|labou?r market", ()),
     ("les chiffres de croissance", r"\bgdp\b|\bpmi\b|\bism\b|retail sales|economic growth|recession", ()),
     ("les décisions de l'OPEP", r"\bopec", ()),
-    ("les stocks de pétrole", r"inventor|stockpile|rig count", ()),
+    ("les stocks d'énergie", r"inventor|stockpile|rig count", ()),
     ("l'offre et la demande", r"\bsupply\b|\bdemand\b|shortage|\bglut\b|oversupply", ()),
     ("la situation en Chine", r"\bchina\b|chinese|beijing|\bpboc\b", ()),
     ("la météo", r"\bweather\b|\bcold\b|\bwinter\b|drought|\bfrost\b|hurricane", ()),

@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "files": [
     "app.py",
     "desk.py",
@@ -21,7 +21,6 @@
     "press.py"
   ],
   "notes": [
-    "Interface plus claire et plus aérée.",
-    "Un « Pourquoi » dans chaque onglet, avec ce qu'écrit la presse financière."
+    "Lecture des titres de presse un peu plus précise."
   ]
 }
