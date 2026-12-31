@@ -143,7 +143,9 @@ def fetch_weekly():
 # ------------------------------------------------------------------ CFTC : COT
 COT_CODES = {"098662": "USD", "099741": "EUR", "096742": "GBP", "097741": "JPY",
              "092741": "CHF", "090741": "CAD", "232741": "AUD", "112741": "NZD",
-             "13874+": "S&P 500", "12460+": "Dow Jones"}
+             "13874+": "S&P 500", "12460+": "Dow Jones", "209742": "NDX", "239742": "RUT", "043602": "UST10",
+             "088691": "XAU", "084691": "XAG", "085692": "HG", "076651": "PL", "067651": "WTI", "023651": "NG",
+             "002602": "ZC", "001602": "ZW", "005602": "ZS", "083731": "KC", "080732": "SB", "073732": "CC", "133741": "BTC"}
 
 
 def parse_cot(rows):
@@ -156,7 +158,8 @@ def parse_cot(rows):
         except (KeyError, ValueError):
             continue
         if c and oi:
-            out.setdefault(c, []).append([r["report_date_as_yyyy_mm_dd"][:10], lo, sh, oi])
+            cl, cs = (num(r.get(k)) for k in ("comm_positions_long_all", "comm_positions_short_all"))
+            out.setdefault(c, []).append([r["report_date_as_yyyy_mm_dd"][:10], lo, sh, oi, cl, cs])
     for c in out:
         out[c].sort()
     if sum(c in CCY for c in out) < 5:
@@ -168,7 +171,7 @@ def fetch_cot():
     since = (datetime.now(timezone.utc) - timedelta(days=3700)).strftime("%Y-%m-%d")
     q = urllib.parse.urlencode({
         "$select": "cftc_contract_market_code,report_date_as_yyyy_mm_dd,open_interest_all,"
-                   "noncomm_positions_long_all,noncomm_positions_short_all",
+                   "noncomm_positions_long_all,noncomm_positions_short_all,comm_positions_long_all,comm_positions_short_all",
         "$where": "cftc_contract_market_code in(" + ",".join(f"'{c}'" for c in COT_CODES) +
                   f") AND report_date_as_yyyy_mm_dd > '{since}'",
         "$order": "report_date_as_yyyy_mm_dd", "$limit": 20000})

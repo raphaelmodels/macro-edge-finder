@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.parse
 import webbrowser
 from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,8 +17,10 @@ if sys.version_info < (3, 9):
     sys.exit("Python 3.9 ou plus récent est nécessaire : https://www.python.org/downloads/")
 
 import desk
+import feeds
 import model
 import sources
+import terminal
 import updater
 import validation
 
@@ -26,9 +29,9 @@ DATA = os.environ.get("MEF_DATA", HERE)
 PORT = int(os.environ.get("MEF_PORT", "8765"))
 RELEASE = updater.release()
 VERSION = RELEASE["version"]
-SCHEMA = 2  # à augmenter quand le format des données mises en cache change
+SCHEMA = 3  # à augmenter quand le format des données mises en cache change
 STATIC = {"/": "index.html", "/index.html": "index.html", "/style.css": "style.css", "/core.js": "core.js",
-          "/market.js": "market.js", "/desk.js": "desk.js", "/bpcve.js": "bpcve.js", "/memo.js": "memo.js"}
+          "/market.js": "market.js", "/desk.js": "desk.js", "/bpcve.js": "bpcve.js", "/memo.js": "memo.js", "/term.js": "term.js"}
 IDLE_EXIT = 15 * 60  # l'app se ferme seule 15 min après la fermeture de la fenêtre
 
 # source : (fonction, fraîcheur en secondes, libellé)
@@ -43,7 +46,14 @@ SOURCES = {
     "oecd": (lambda: sources.fetch_oecd(), 12 * 3600, "Inflation, chômage, PIB (OCDE)"),
     "fred": (lambda: sources.fetch_fred(CONFIG.get("fred_api_key", "")), 6 * 3600, "Rendements, crédit (FRED)"),
     "surprises": (lambda: sources.fetch_surprises(), 12 * 3600, "Réel vs consensus (Myfxbook)"),
+    "univ": (lambda: feeds.fetch_univ(), 10 * 60, "Indices, matières premières, taux (Yahoo Finance)"),
+    "intra": (lambda: feeds.fetch_intra(), 2 * 60, "Devises sur 24 h (Yahoo Finance)"),
+    "hourly": (lambda: feeds.fetch_hourly(), 30 * 60, "Devises heure par heure (Yahoo Finance)"),
+    "fedfut": (lambda: feeds.fetch_fedfut(), 15 * 60, "Futures Fed funds (Yahoo Finance)"),
+    "news": (lambda: feeds.fetch_news(), 10 * 60, "Infos (investingLive et banques centrales)"),
+    "long": (lambda: feeds.fetch_long(), 12 * 3600, "Saisonnalité 10 ans (Yahoo Finance)"),
 }
+TERMINAL = ("univ", "intra", "hourly", "fedfut", "news", "long")  # n'entrent pas dans le score : pas de recalcul du modèle
 
 
 def load_config():
@@ -77,7 +87,7 @@ class Store:
         self.db.execute("create table if not exists meta(k text primary key, v text)")
         old = self.db.execute("select v from meta where k='schema'").fetchone()
         if self.data and (not old or old[0] != str(SCHEMA)):  # format des sources modifié : tout relire
-            self.force = set(self.data)
+            self.force = {"cot"} if old and old[0] == "2" else set(self.data)
         self.db.execute("insert or replace into meta values('schema',?)", (str(SCHEMA),))
         self.db.commit()
 
@@ -137,6 +147,30 @@ def rebuild():
                 STORE.snapshot({"s": {c: b["ccy"][c]["C"] for c in model.CCY}, "v": lv})
 
 
+TERM, TLOCK, CANDLES = {}, threading.Lock(), {}
+
+
+def term():
+    """Pages de marché : calculées à la demande, une seule fois par changement de données."""
+    ver = f"{STATE.get('tver', 0)}.{STATE['ver']}.{date.today()}"
+    with TLOCK:
+        if TERM.get("ver") != ver:
+            with STORE.lock:
+                data = dict(STORE.data)
+            TERM["body"] = json.dumps({"ver": ver, **terminal.build(data, STATE["board"])}, allow_nan=False).encode()
+            TERM["ver"] = ver
+        return TERM["body"]
+
+
+def candles(key, tf):
+    k, now = (key, tf), time.time()
+    if k not in CANDLES or now - CANDLES[k][0] > 60:
+        if len(CANDLES) > 60:
+            CANDLES.clear()
+        CANDLES[k] = (now, feeds.candles(key, tf))
+    return CANDLES[k][1]
+
+
 def revalidate():
     try:
         with STORE.lock:
@@ -153,6 +187,9 @@ def revalidate():
 def refresh(k):
     try:
         STORE.put(k, SOURCES[k][0]())
+        if k in TERMINAL:
+            STATE["tver"] = STATE.get("tver", 0) + 1
+            return
         rebuild()
         if k in ("weekly", "cot", "fred"):
             revalidate()
@@ -217,7 +254,7 @@ def payload():
     u = STATE.get("upd")
     return {"app": {"version": VERSION, "auto": updater.enabled(), "busy": bool(STATE.get("upd_busy")), "err": STATE.get("upd_err"),
                     "t": STATE.get("upd_t"), "new": {"version": u[0]["version"], "notes": u[0].get("notes", [])} if u else None},
-            "ver": STATE["ver"], "now": time.time(), "board": STATE["board"], "status": status(),
+            "ver": STATE["ver"], "tver": STATE.get("tver", 0), "now": time.time(), "board": STATE["board"], "status": status(),
             "calendar": STATE.get("cal"), "ann": STATE.get("ann") or [], "weights": weights(), "defaults": model.DEFAULT_WEIGHTS,
             "pillars": {k: {"block": b, "name": n} for k, (b, n, _) in model.PILLARS.items()},
             "ipillars": {k: n for k, (_, n, _) in model.IDX_PILLARS.items()} | model.IDX_LT,
@@ -258,6 +295,20 @@ class Handler(BaseHTTPRequestHandler):
                 STATE["confirmed"] = True
                 updater.confirmed()
             return
+        if self.path == "/api/term":
+            try:
+                return self.send(200, term())
+            except Exception:
+                traceback.print_exc()
+                return self.send(500, {"error": "calcul du terminal impossible (détail dans app.log)"})
+        if self.path.startswith("/api/chart?"):
+            q = dict(urllib.parse.parse_qsl(self.path.split("?", 1)[1]))
+            if not feeds.symbol(q.get("s", "")) or q.get("tf") not in feeds.TF:
+                return self.send(400, {"error": "actif inconnu"})
+            try:
+                return self.send(200, candles(q["s"], q["tf"]))
+            except sources.SourceError as e:
+                return self.send(502, {"error": str(e)})
         if self.path == "/api/notes":
             return self.send(200, NOTES.all())
         if self.path == "/api/ping":
@@ -430,6 +481,7 @@ def main():
         STORE = Store(":memory:")
         NOTES = desk.Notes(STORE)
         json.dumps([payload(), NOTES.all()], allow_nan=False)
+        term()
         if not all(os.path.exists(os.path.join(HERE, "static", x)) for x in STATIC.values()):
             sys.exit("fichier de page manquant")
         return print("check-ok")

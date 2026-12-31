@@ -33,7 +33,8 @@ const wkName=id=>{const m=wkMon(id),v=addD(m,4);return `Semaine du ${m.toLocaleD
 
 let D=null,N={event:{},thesis:{},trade:{},week:{},bpcve:{}},down=0,route=[],dirtyW=false;
 let sel=ls.g("sel",null),only=ls.g("only",false),fc=ls.g("fc",""),imp=ls.g("imp","High");
-document.documentElement.dataset.theme=ls.g("theme",matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light");
+if(ls.g("look",0)<6){ls.s("theme","dark");ls.s("look",6)}
+document.documentElement.dataset.theme=ls.g("theme","dark");
 async function api(u,b){const r=await fetch(u,b===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b),keepalive:JSON.stringify(b).length<6e4});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
 let tT;const toast=t=>{const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(tT);tT=setTimeout(()=>e.style.display="none",3200)};
 
@@ -62,8 +63,8 @@ const pick=(p,opts)=>`<select data-f="${p}">${opts.map(([v,t])=>`<option value="
 /* ---- infobulle et courbes ---- */
 document.addEventListener("pointermove",e=>{const b=$("#tip"),t=e.target.closest?.("[data-t]"),s=e.target.closest?.("svg.ln");
  document.querySelectorAll("svg.ln .cx").forEach(c=>c.setAttribute("visibility","hidden"));
- if(s&&charts[s.id]){const c=charts[s.id],r=s.getBoundingClientRect(),n=c.labels.length,i=Math.max(0,Math.min(n-1,Math.round(((e.clientX-r.left)/r.width*c.W-54)/(c.W-62)*(n-1)))),q=s.querySelector(".cx");
-  q.setAttribute("x1",c.X(i));q.setAttribute("x2",c.X(i));q.setAttribute("visibility","visible");b.textContent=c.labels[i]+" : "+c.series.map(z=>(c.series.length>1?z.n+" ":"")+c.fmt(z.v[i])).join(", ")}
+ if(s&&charts[s.id]){const c=charts[s.id],r=s.getBoundingClientRect(),n=c.labels.length,i=Math.max(0,Math.min(n-1,Math.round(((e.clientX-r.left)/r.width*c.W-(c.L??54))/(c.W-(c.L??54)-(c.R??8))*(n-1)))),q=s.querySelector(".cx");
+  q.setAttribute("x1",c.X(i));q.setAttribute("x2",c.X(i));q.setAttribute("visibility","visible");b.textContent=c.tip?c.tip(i):c.labels[i]+" : "+c.series.map(z=>(c.series.length>1?z.n+" ":"")+c.fmt(z.v[i])).join(", ")}
  else if(t)b.textContent=t.dataset.t;else{b.style.display="none";return}
  b.style.display="block";const r=b.getBoundingClientRect();b.style.left=Math.max(6,Math.min(innerWidth-r.width-8,e.clientX+14))+"px";b.style.top=(e.clientY+r.height+22>innerHeight?e.clientY-r.height-10:e.clientY+16)+"px"});
 let charts={};
@@ -90,14 +91,16 @@ function download(name,text,type){const a=document.createElement("a");a.href=URL
 
 /* ---- navigation ---- */
 const go=(...p)=>{location.hash="#/"+p.map(encodeURIComponent).join("/")},href=(...p)=>"#/"+p.map(encodeURIComponent).join("/");
-const NAV=[["semaine","Semaine"],["bpcve","BPCVE"],["annonces","Annonces"],["theses","Thèses"],["journal","Journal"],["weekly","Weekly"],["scores","Marchés"]];
-const SUB=[["scores","Scores"],["devises","Devises"],["positions","Positionnement"],["macro","Macro et taux"]];
+const NAV=[[["semaine","Semaine"],["bpcve","BPCVE"],["theses","Thèses"],["brief","Brief"],["journal","Journal"],["weekly","Weekly"]],
+ [["scores","Scores"],["graphique","Graphique"],["marches","Marchés"],["tendance","Tendance"],["micro","Micro"],["saisons","Saisons"],["cot","COT"],["macro","Macro"],["fx","FX"],["commodities","Commodities"],["divergences","Divergences"]],
+ [["infos","Infos"],["annonces","Calendrier"]]];
+const WIDE=["brief","graphique","marches","tendance","micro","saisons","cot","macro","fx","commodities","divergences","infos"],ALIAS={positions:"cot",calendrier:"annonces"};
 const VIEW={},ACT={};
 function render(top){if(!D)return;charts={};cur=null;
- route=location.hash.slice(2).split("/").filter(Boolean).map(decodeURIComponent);if(!VIEW[route[0]])route=["semaine"];
+ route=location.hash.slice(2).split("/").filter(Boolean).map(decodeURIComponent);if(ALIAS[route[0]])route[0]=ALIAS[route[0]];if(!VIEW[route[0]])route=["semaine"];document.body.classList.toggle("term",WIDE.includes(route[0]));
  const todo=typeof todos==="function"?todos().length:0;
- const mk=SUB.some(x=>x[0]===route[0]),lk=(L,on)=>L.map(([k,n])=>`<a href="#/${k}" ${on(k)?'aria-current="page"':""}>${n}${k==="semaine"&&todo?`<b data-t="À faire">${todo}</b>`:""}</a>`).join("");
- $("#nav").innerHTML=lk(NAV,k=>k===route[0]||k==="scores"&&mk||k==="bpcve"&&route[0]==="memo");$("#sub").innerHTML=mk?lk(SUB,k=>k===route[0]):"";$("#menu").open=false;
+ const mk=["scores","devises"].includes(route[0]),lk=(L,on)=>L.map(([k,n])=>`<a href="#/${k}" ${on(k)?'aria-current="page"':""}>${n}${k==="semaine"&&todo?`<b data-t="À faire">${todo}</b>`:""}</a>`).join("");
+ $("#nav").innerHTML=NAV.map(g=>`<span>${lk(g,k=>k===route[0]||k==="scores"&&route[0]==="devises"||k==="bpcve"&&route[0]==="memo")}</span>`).join("");$("#sub").innerHTML=mk?lk([["scores","Par actif"],["devises","Par devise"]],k=>k===route[0]):"";document.querySelectorAll("[data-theme-set]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.themeSet===document.documentElement.dataset.theme)));if(top!==false)$("#nav [aria-current]")?.scrollIntoView({block:"nearest",inline:"nearest"});$("#menu").open=false;
  $("#mkt").innerHTML=!mk?"":Object.entries(D.board?.mkt||{}).map(([k,v])=>`<span><span class="mut">${esc(k==="OR"?"Or":k)}</span> <b>${f(v.last,v.last<1000?2:0)}</b> <span class="${cl(v.chg)}">${sg(v.chg,2)} %</span></span>`).join("");
  const m=$("#main"),y=scrollY,keep=[...m.querySelectorAll(".scroll")].map(e=>[e.scrollLeft,e.scrollTop]),op=Object.fromEntries([...m.querySelectorAll("details")].map((e,i)=>[route[0]+(e.dataset.k??i),e.open])),fp=document.activeElement?.closest?.("#main")&&(document.activeElement.dataset.p||document.activeElement.dataset.set);
  try{m.innerHTML=VIEW[route[0]](...route.slice(1))}catch(e){console.error(e);m.innerHTML=wait("Cet écran n'a pas pu s'afficher. Tes fiches sont intactes ; change de rubrique ou relance l'app.")}
@@ -114,9 +117,11 @@ async function doUpdate(){await flush();if(Q.size){toast("Une fiche n'est pas en
 function live(){const e=$("#live");if(!D)return;updBar();e.classList.toggle("alert",down>1);if(down>1){e.textContent=Q.size?"App arrêtée : relance-la, tes dernières modifications seront alors enregistrées":"App arrêtée : relance-la";return}
  const p=D.status[0],b=D.status.filter(s=>s.busy).length;e.textContent=(Q.size?"Enregistrement… ":cur?"Enregistré. ":"")+(p.t?`Prix ${ago(p.t)}`:"Prix en attente")+(b?`, ${b} source${b>1?"s":""} en cours`:"")}
 const typing=()=>{const a=document.activeElement;return a?.closest?.("#main")&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=="checkbox"};
-let sig="";
-async function poll(){try{const d=await api("/api/state");if(!D)N=await api("/api/notes");D=d;if(appV===null)appV=d.app?.version;else if(!upding&&d.app?.version!==appV&&!Q.size&&!typing()){location.reload();return}const back=down>1;down=0;
- const s=JSON.stringify([D.ver,D.status.map(x=>[x.state,x.busy,x.err]),!!D.val,D.ann.length,Math.floor(D.now/60)]);
+let sig="",T=null,tBusy=false;
+/* pages de marché : un seul bloc de données, relu quand le serveur annonce du neuf */
+async function loadT(){if(tBusy||!D||T&&T.v===D.tver+"."+D.ver)return;tBusy=true;try{const v=D.tver+"."+D.ver,t=await api("/api/term");t.v=v;T=t}catch(e){console.error(e)}tBusy=false}
+async function poll(){try{const d=await api("/api/state");if(!D)N=await api("/api/notes");D=d;if(!upding)await loadT();if(appV===null)appV=d.app?.version;else if(!upding&&d.app?.version!==appV&&!Q.size&&!typing()){location.reload();return}const back=down>1;down=0;
+ const s=JSON.stringify([D.ver,T?.ver,D.status.map(x=>[x.state,x.busy,x.err]),!!D.val,D.ann.length,Math.floor(D.now/60)]);
  if((s!==sig||back)&&!typing()&&!dirtyW){sig=s;render()}else live();if(back&&Q.size)flush()}catch(e){if(D)down++;else $("#live").textContent="L'app ne répond pas : relance-la";live()}
  setTimeout(poll,D?.board?10000:2500)}
 addEventListener("hashchange",()=>{dirtyW=false;render(true)});
@@ -132,7 +137,7 @@ document.addEventListener("click",async e=>{const q=s=>e.target.closest(s);let t
  if(t=q("[data-p]")){sel=t.dataset.p;ls.s("sel",sel);if(route[0]!=="scores"){go("scores");return}render();if(innerWidth<=1020)$("#det")?.scrollIntoView();return}
  const i=e.target.id;
  if(i==="ref"){$("#live").textContent="Actualisation…";try{await api("/api/refresh",{})}catch{}}
- if(i==="theme"){const c=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=c;ls.s("theme",c)}
+ if(t=q("[data-theme-set]")){const c=t.dataset.themeSet;document.documentElement.dataset.theme=c;ls.s("theme",c);render()}
  if(i==="quit"){await flush();if(Q.size){toast("Une fiche n'est pas encore enregistrée. Réessaie dans quelques secondes.");return}try{await api("/api/quit",{})}catch{}document.body.innerHTML='<div class="empty">App arrêtée. Tu peux fermer cette fenêtre.</div>';window.close()}});
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.target.dataset?.p||e.target.dataset?.go))e.target.click()});
 const act=(...a)=>`data-act="${esc(JSON.stringify(a))}"`;

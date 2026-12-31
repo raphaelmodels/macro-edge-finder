@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "files": [
     "app.py",
     "desk.py",
@@ -13,9 +13,12 @@
     "static/market.js",
     "static/style.css",
     "static/bpcve.js",
-    "static/memo.js"
+    "static/memo.js",
+    "feeds.py",
+    "terminal.py",
+    "static/term.js"
   ],
   "notes": [
-    "Corrige le message « ne répond pas » quand on rouvre l'app depuis le Bureau."
+    "Nouveau terminal : FX, Marchés, Tendance, Micro, Saisons, COT, Commodities, Divergences, Graphique, Infos et Brief."
   ]
 }

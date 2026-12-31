@@ -241,5 +241,60 @@ class Valid(unittest.TestCase):
         self.assertAlmostEqual(x[1], 1.4)
 
 
+
+class Terminal(unittest.TestCase):
+    FUT = {"2027-01": 95.84, "2027-02": 95.66, "2027-03": 95.59, "2027-04": 95.50, "2027-05": 95.42}
+
+    def test_pricing_fed(self):
+        import terminal
+        p = terminal.pricing({"px": self.FUT}, date(2026, 12, 31))
+        self.assertEqual([x["d"] for x in p], ["2027-01-27", "2027-03-17", "2027-04-28"])
+        self.assertEqual(p[0]["prob"], {"0": 17.3, "25": 82.7})
+        for x in p:
+            self.assertAlmostEqual(sum(x["prob"].values()), 100, delta=0.3)
+        # la moyenne du mois doit redonner le prix du contrat
+        self.assertAlmostEqual((p[1]["before"] * 17 + p[1]["after"] * 14) / 31, 100 - 95.59, places=2)
+        self.assertNotIn("2027-10-27", terminal.FOMC)
+        self.assertIsNone(terminal.pricing({"px": {}}, date(2026, 12, 31)))
+
+    def univ(self):
+        import feeds
+        d = [(date(2026, 1, 1) + timedelta(days=i)).isoformat() for i in range(300)]
+        q = {c: {"h": [[x, (1.1 if s > 0 else 1.5) * (1 + 0.0004 * i * (1 if c == "EUR" else 0) + 0.003 * ((i * 7 + len(c)) % 5 - 2))] for i, x in enumerate(d)]}
+             for c, (_, s) in feeds.MAJ.items()}
+        for v in q.values():
+            v["last"] = v["h"][-1][1]
+        return {"univ": {"q": q}}
+
+    def test_force_et_croisements(self):
+        import terminal
+        d = self.univ()
+        f = terminal.fx(d)
+        r = {x["c"]: x["ch"] for x in f["rows"]}
+        self.assertAlmostEqual(sum(x["1A"] for x in r.values()), 0, places=1)  # une force est relative : la somme est nulle
+        S = terminal.series(d)
+        ds, p = S["EURUSD"]
+        i = 0 if len(ds) < 366 else None
+        self.assertAlmostEqual((r["EUR"]["1A"] - r["USD"]["1A"]) * 7 / 8 / 100, math.log(p[-1] / p[i]), places=4)
+        self.assertEqual(len([k for k in S if len(k) == 6]), 28)
+
+    def test_terminal_partiel(self):
+        import terminal
+        for d in ({}, self.univ()):
+            json.dumps(terminal.build(d, None, date(2026, 12, 31)), allow_nan=False)
+
+    def test_rss(self):
+        import feeds
+        x = '<rss><channel><item><title><![CDATA[Fed holds, gold jumps]]></title><link>https://a.b/c</link><pubDate>Thu, 31 Dec 2026 06:20:09 GMT</pubDate></item><item><title>x</title><link>javascript:alert(1)</link><pubDate>Thu, 31 Dec 2026 06:20:09 GMT</pubDate></item></channel></rss>'
+        r = feeds.parse_rss(x, "T")
+        self.assertEqual([(i["title"], i["tags"]) for i in r], [("Fed holds, gold jumps", ["USD", "XAU"])])
+        self.assertRaises(S.SourceError, feeds.parse_rss, '<!DOCTYPE a [<!ENTITY b "c">]><rss/>', "T")
+
+    def test_symbol(self):
+        import feeds
+        self.assertEqual(feeds.symbol("EURGBP"), "EURGBP=X")
+        self.assertIsNone(feeds.symbol("../x"))
+        self.assertIsNone(feeds.symbol("EUREUR"))
+
 if __name__ == "__main__":
     unittest.main()
