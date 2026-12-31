@@ -458,6 +458,16 @@ def detach():
                          stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
 
 
+def newer():
+    """L'app reste ouverte un moment après la fenêtre : un clic sur l'icône doit quand même installer une nouvelle version."""
+    if not updater.enabled():
+        return False
+    try:
+        return bool(updater.fetch(4))
+    except Exception:
+        return False
+
+
 def only_one():
     """Verrou de démarrage : deux clics rapprochés ne doivent pas lancer (ni mettre à jour) l'app deux fois."""
     try:
@@ -488,7 +498,7 @@ def main():
     if updater.enabled() and "--serve" not in sys.argv and "--detached" not in sys.argv:
         return detach()
     v = running()
-    if v == VERSION:
+    if v == VERSION and not newer():
         print("L'app tourne déjà : j'ouvre la fenêtre.")
         return open_window()
     lock = only_one()

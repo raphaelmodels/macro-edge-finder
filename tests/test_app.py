@@ -327,6 +327,11 @@ class Terminal(unittest.TestCase):
             self.assertEqual((r["s"], r["d"], r["why"]), (s, d, w), t)
         self.assertEqual(press.read("Silver edges up", "Silver rose on Thursday after Iran closed the strait.")["why"], ["les tensions au Moyen-Orient"])
 
+    def test_notes_de_version(self):
+        import updater
+        n = updater.release()["notes"]  # les versions déjà installées attendent une liste de phrases
+        self.assertTrue(isinstance(n, list) and n and all(isinstance(x, str) for x in n))
+
     def test_presse_archive(self):
         import feeds
         now = 1.8e9

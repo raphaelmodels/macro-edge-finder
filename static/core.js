@@ -110,7 +110,7 @@ function render(top){if(!D)return;charts={};cur=null;
   if(fp)[...m.querySelectorAll("[data-p],[data-set]")].find(x=>(x.dataset.p||x.dataset.set)===fp)?.focus({preventScroll:true})}
  live()}
 let appV=null,upding=false;
-function updBar(){const a=D.app,n=a?.new,b=$("#upd");if(!a||upding)return;const h=n?`<span><b>Nouvelle version prête.</b> ${esc((n.notes||[]).join(" "))}</span><button ${act("update")}>Mettre à jour</button>`:"";if(b.dataset.h!==h){b.dataset.h=h;b.innerHTML=h}}
+function updBar(){const a=D.app,n=a?.new,b=$("#upd");if(!a||upding)return;const h=n?`<span><b>Nouvelle version prête.</b> ${esc([].concat(n.notes||[]).join(" "))}</span><button ${act("update")}>Mettre à jour</button>`:"";if(b.dataset.h!==h){b.dataset.h=h;b.innerHTML=h}}
 async function doUpdate(){await flush();if(Q.size){toast("Une fiche n'est pas encore enregistrée. Réessaie dans quelques secondes.");return}
  const b=$("#upd");upding=true;b.textContent="Mise à jour en cours, la page va se recharger…";
  try{await api("/api/update",{})}catch(e){upding=false;b.dataset.h="";toast("La mise à jour a échoué. Ta version actuelle est intacte.");return}
@@ -124,8 +124,8 @@ let sig="",T=null,tBusy=false;
 async function loadT(){if(tBusy||!D||T&&T.v===D.tver+"."+D.ver)return;tBusy=true;try{const v=D.tver+"."+D.ver,t=await api("/api/term");t.v=v;T=t}catch(e){console.error(e)}tBusy=false}
 async function poll(){try{const d=await api("/api/state");if(!D)N=await api("/api/notes");D=d;if(!upding)await loadT();if(appV===null)appV=d.app?.version;else if(!upding&&d.app?.version!==appV&&!Q.size&&!typing()){location.reload();return}const back=down>1;down=0;
  const s=JSON.stringify([D.ver,T?.ver,D.status.map(x=>[x.state,x.busy,x.err]),!!D.val,D.ann.length,Math.floor(D.now/60)]);
- if((s!==sig||back)&&!typing()&&!dirtyW){sig=s;render()}else live();if(back&&Q.size)flush()}catch(e){if(D)down++;else $("#live").textContent="L'app ne répond pas : relance-la";live()}
- setTimeout(poll,D?.board?10000:2500)}
+ if((s!==sig||back)&&!typing()&&!dirtyW){sig=s;render()}else live();if(back&&Q.size)flush()}catch(e){if(D)down++;else $("#live").textContent="L'app ne répond pas : relance-la";try{live()}catch(x){console.error(x)}}
+ finally{setTimeout(poll,D?.board?10000:2500)}}
 addEventListener("hashchange",()=>{dirtyW=false;render(true)});
 
 document.addEventListener("input",e=>{const t=e.target;if(t.dataset.f&&cur){put(obj(),t.dataset.f,t.value);touch(cur.kind,cur.id);if(typeof derive==="function")derive()}

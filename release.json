@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "files": [
     "app.py",
     "desk.py",
@@ -20,5 +20,8 @@
     "static/why.js",
     "press.py"
   ],
-  "notes": "Interface plus claire et plus aérée. Un « Pourquoi » dans chaque onglet, avec ce qu'écrit la presse financière."
+  "notes": [
+    "Interface plus claire et plus aérée.",
+    "Un « Pourquoi » dans chaque onglet, avec ce qu'écrit la presse financière."
+  ]
 }
