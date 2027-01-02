@@ -1,0 +1,62 @@
+{
+ "vu": "2027-01-02",
+ "note": "last = date du dernier changement de taux ; prev = taux d'avant",
+ "taux": {
+  "USD": {
+   "bank": "Fed (haut de la fourchette)",
+   "rate": 4.25,
+   "prev": 4.0,
+   "last": "2026-12-09",
+   "next": "2027-01-27"
+  },
+  "EUR": {
+   "bank": "BCE (taux de dépôt)",
+   "rate": 2.75,
+   "prev": 2.5,
+   "last": "2026-12-17",
+   "next": "2027-02-04"
+  },
+  "GBP": {
+   "bank": "BoE",
+   "rate": 4.0,
+   "prev": 3.75,
+   "last": "2026-11-05",
+   "next": "2027-02-04"
+  },
+  "JPY": {
+   "bank": "BoJ",
+   "rate": 1.5,
+   "prev": 1.25,
+   "last": "2026-12-18",
+   "next": "2027-01-22"
+  },
+  "CHF": {
+   "bank": "BNS",
+   "rate": 0.0,
+   "prev": 0.25,
+   "last": "2025-06-19",
+   "next": "2027-03-18"
+  },
+  "CAD": {
+   "bank": "BoC",
+   "rate": 2.75,
+   "prev": 2.5,
+   "last": "2026-12-09",
+   "next": "2027-01-27"
+  },
+  "AUD": {
+   "bank": "RBA",
+   "rate": 4.85,
+   "prev": 4.6,
+   "last": "2026-11-03",
+   "next": "2027-02-09"
+  },
+  "NZD": {
+   "bank": "RBNZ",
+   "rate": 3.0,
+   "prev": 2.75,
+   "last": "2026-12-09",
+   "next": "2027-02-10"
+  }
+ }
+}

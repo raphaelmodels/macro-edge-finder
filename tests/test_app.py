@@ -329,6 +329,32 @@ class Terminal(unittest.TestCase):
             self.assertEqual((r["s"], r["d"], r["why"]), (s, d, w), t)
         self.assertEqual(press.read("Silver edges up", "Silver rose on Thursday after Iran closed the strait.")["why"], ["les tensions au Moyen-Orient"])
 
+    def test_reports(self):
+        import reports
+        ok = {"semaine": "2026-S53", "titre": "t", "chapo": ["a [1]"], "chiffres": [{"v": "1", "t": "x"}], "retenir": [{"t": "a", "x": "b"}], "recap": [{"t": "a", "p": ["b"]}],
+              "contexte": [{"t": "a", "p": ["b"]}], "actifs": [{"k": "USD", "biais": "bull", "p": ["x"]}], "watch": [{"k": "USDCHF", "biais": "bull", "p": ["x"]}],
+              "agenda": [{"d": "2027-01-05", "x": "y"}], "pourquoi": {"USD": "z"}, "sources": [{"n": "A", "t": "b", "url": "https://a.b"}]}
+        self.assertEqual(reports.problems(ok), [])
+        self.assertIn("renvoi [2] sans source", reports.problems({**ok, "chapo": ["a [2]"]}))
+        self.assertTrue(reports.problems({**ok, "watch": [{"k": "USDCHF", "biais": "achat", "p": []}]}))
+        self.assertTrue(reports.problems([]))
+        self.assertNotIn("url", reports.clean({"url": "javascript:alert(1)"}))
+        with open(os.path.join(os.path.dirname(reports.__file__), "reports", "taux.json"), encoding="utf-8") as f:
+            r = reports.rates(json.load(f))
+        self.assertEqual(sorted(r), sorted(reports.CCY))
+        self.assertIsNone(reports.rates({"taux": {"USD": {"rate": 1, "prev": 1}}}))
+
+    def test_ai(self):
+        import ai
+        self.assertEqual(ai.parse('bla {x} ```json\n{"a": {"url": "javascript:x", "b": "c"}}\n```'), {"a": {"b": "c"}})
+        with self.assertRaises(ai.AIError):
+            ai.parse("rien")
+        with self.assertRaises(ai.AIError):
+            ai.ask({}, "these", {})
+        self.assertIsNone(ai.status({"ai_mode": "api"})["mode"])
+        self.assertNotIn("cle-secrete", json.dumps(ai.status({"ai_mode": "api", "anthropic_api_key": "cle-secrete"})))
+        self.assertLess(len(ai.prompt("these", {"x": "a" * 99999})), 30000)
+
     def test_notes_de_version(self):
         import updater
         n = updater.release()["notes"]  # les versions déjà installées attendent une liste de phrases

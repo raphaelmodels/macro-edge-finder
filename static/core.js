@@ -33,8 +33,8 @@ const wkName=id=>{const m=wkMon(id),v=addD(m,4);return `Semaine du ${m.toLocaleD
 
 let D=null,N={event:{},thesis:{},trade:{},week:{},bpcve:{}},down=0,route=[],dirtyW=false;
 let sel=ls.g("sel",null),only=ls.g("only",false),fc=ls.g("fc",""),imp=ls.g("imp","High");
-if(ls.g("look",0)<6){ls.s("theme","dark");ls.s("look",6)}
-document.documentElement.dataset.theme=ls.g("theme","dark");
+if(ls.g("look",0)<10){ls.s("theme","light");ls.s("look",10)}
+document.documentElement.dataset.theme=ls.g("theme","light");
 async function api(u,b){const r=await fetch(u,b===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b),keepalive:JSON.stringify(b).length<6e4});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
 let tT;const toast=t=>{const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(tT);tT=setTimeout(()=>e.style.display="none",3200)};
 
@@ -105,7 +105,7 @@ function render(top){if(!D)return;charts={};cur=null;
  $("#sub").innerHTML=mk?lk([["scores","Par actif"],["devises","Par devise"]],k=>k===route[0]):"";document.querySelectorAll("[data-theme-set]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.themeSet===document.documentElement.dataset.theme)));if(top!==false)$("#nav [aria-current]")?.scrollIntoView({block:"nearest",inline:"nearest"});$("#menu").open=false;
  $("#mkt").innerHTML=!mk?"":Object.entries(D.board?.mkt||{}).map(([k,v])=>`<span><span class="mut">${esc(k==="OR"?"Or":k)}</span> <b>${f(v.last,v.last<1000?2:0)}</b> <span class="${cl(v.chg)}">${sg(v.chg,2)} %</span></span>`).join("");
  const m=$("#main"),y=scrollY,keep=[...m.querySelectorAll(".scroll")].map(e=>[e.scrollLeft,e.scrollTop]),op=Object.fromEntries([...m.querySelectorAll("details")].map((e,i)=>[route[0]+(e.dataset.k??i),e.open])),fp=document.activeElement?.closest?.("#main")&&(document.activeElement.dataset.p||document.activeElement.dataset.set);
- try{m.innerHTML=VIEW[route[0]](...route.slice(1))}catch(e){console.error(e);m.innerHTML=wait("Cet écran n'a pas pu s'afficher. Tes fiches sont intactes ; change de rubrique ou relance l'app.")}
+ try{m.innerHTML=(typeof guide==="function"?guide(route):"")+VIEW[route[0]](...route.slice(1))}catch(e){console.error(e);m.innerHTML=wait("Cet écran n'a pas pu s'afficher. Tes fiches sont intactes ; change de rubrique ou relance l'app.")}
  if(top)scrollTo(0,0);else{m.querySelectorAll(".scroll").forEach((e,i)=>{if(keep[i]){e.scrollLeft=keep[i][0];e.scrollTop=keep[i][1]}});m.querySelectorAll("details").forEach((e,i)=>{const o=op[route[0]+(e.dataset.k??i)];if(o!=null)e.open=o});scrollTo(0,y);
   if(fp)[...m.querySelectorAll("[data-p],[data-set]")].find(x=>(x.dataset.p||x.dataset.set)===fp)?.focus({preventScroll:true})}
  live()}

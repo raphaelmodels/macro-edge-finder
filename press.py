@@ -17,8 +17,8 @@ ASSETS = {
 _AS = {k: re.compile(p) for k, p in ASSETS.items()}
 _OTHER = re.compile(r"\b(canadian|australian|new zealand|hong kong|singapore|taiwan) dollar")
 
-_UP = r"ris(?:e|es|ing|en)|rose|gain(?:s|ed)?|rall(?:y|ies|ied)|climb(?:s|ed)?|jump(?:s|ed)?|surg(?:e|es|ed)|advanc(?:e|es|ed)|strengthen(?:s|ed)?|rebound(?:s|ed)?|recover(?:s|ed)?|higher|soar(?:s|ed)?|bounc(?:e|es|ed)|(?:trims?|pares?|erases?|recoups?) losses|firms?|up|highs?"
-_DN = r"fall(?:s|ing|en)?|fell|drop(?:s|ped)?|slip(?:s|ped)?|slid(?:e|es)?|declin(?:e|es|ed)|weaken(?:s|ed)?|retreat(?:s|ed)?|sink(?:s)?|sank|tumbl(?:e|es|ed)|plung(?:e|es|ed)|lower|div(?:e|es|ed)|los(?:e|es|t|ses)|sell-?off|slump(?:s|ed)?|eas(?:e|es|ed)|dip(?:s|ped)?|trims? gains|pares? gains|under pressure|depreciat\w*|down|lows?"
+_UP = r"ris(?:e|es|ing|en)|rose|gain(?:s|ed)?|rall(?:y|ies|ied)|climb(?:s|ed)?|jump(?:s|ed)?|surg(?:e|es|ed)|advanc(?:e|es|ed)|strengthen(?:s|ed)?|rebound(?:s|ed)?|recover(?:s|ed)?|higher|soar(?:s|ed)?|bounc(?:e|es|ed)|(?:trims?|pares?|erases?|recoups?) losses|firms?|finds? support|best|up|highs?"
+_DN = r"fall(?:s|ing|en)?|fell|drop(?:s|ped)?|slip(?:s|ped)?|slid(?:e|es)?|declin(?:e|es|ed)|weaken(?:s|ed)?|retreat(?:s|ed)?|sink(?:s)?|sank|tumbl(?:e|es|ed)|plung(?:e|es|ed)|lower|div(?:e|es|ed)|los(?:e|es|t|ses)|sell-?off|slump(?:s|ed)?|eas(?:e|es|ed)|dip(?:s|ped)?|trims? gains|pares? gains|under pressure|depreciat\w*|struggl(?:e|es|ing)|fails? to|worst|down|lows?"
 _DIR = re.compile(rf"\b(?:(?P<u>{_UP})|(?P<d>{_DN}))\b")
 # ce qui suit ces mots joue contre le mouvement décrit
 _AGAINST = re.compile(r"\b(?:despite|but|although|though|even as|even though|while|however|in spite of|limits?|caps?|capped)\b.*")

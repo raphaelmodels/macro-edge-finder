@@ -1,7 +1,7 @@
 "use strict";
 /* Pourquoi ça bouge : on ne retient une cause que si 1) la logique économique existe, 2) le lien se voit dans les 60 dernières séances,
    3) le moteur a vraiment bougé. Sinon on dit qu'on ne sait pas. */
-const WD={"24H":[1,2,"sur 24 h"],"1S":[5,8,"sur une semaine"],"1M":[21,32,"sur un mois"]};
+const WD={"24H":[1,2,"sur 24 h"],"3J":[3,4,"sur 72 h"],"1S":[5,8,"sur une semaine"],"1M":[21,32,"sur un mois"]};
 const DE={USD:"du dollar",EUR:"de l'euro",GBP:"de la livre",JPY:"du yen",CHF:"du franc suisse",CAD:"du dollar canadien",AUD:"du dollar australien",NZD:"du dollar néo-zélandais"},cap=s=>s&&s[0].toUpperCase()+s.slice(1);
 const RISK={AUD:2,NZD:2,CAD:1,GBP:1,EUR:0,USD:-1,CHF:-2,JPY:-2},DN={US10Y:["Les taux américains montent","Les taux américains baissent"],DXY:["Le dollar monte","Le dollar baisse"],SPX:["Les actions montent","Les actions baissent"],NDX:["La tech américaine monte","La tech américaine baisse"],
  VIX:["La nervosité monte (VIX)","La nervosité retombe (VIX)"],WTI:["Le pétrole monte","Le pétrole baisse"],HG:["Le cuivre monte","Le cuivre baisse"],XAU:["L'or monte","L'or baisse"],ZC:["Le maïs monte","Le maïs baisse"],BTC:["Le bitcoin monte","Le bitcoin baisse"]};
@@ -22,8 +22,8 @@ const mvz=(k,h)=>{const a=T.assets[k];if(!a?.sd||a.ch[h]==null)return null;retur
 const ccOf=k=>isP(k)?[k.slice(0,3),k.slice(3)]:FC[k]?[k]:["Indices","Taux","Dollar","Métaux","Volatilité"].includes(cls(k))&&!["DAX","CAC","SX5E","FTSE","NKY","HSI"].includes(k)?["USD"]:{DAX:["EUR"],CAC:["EUR"],SX5E:["EUR"],FTSE:["GBP"],NKY:["JPY"]}[k]||[];
 /* presse : titres qui parlent de cet actif, avec le sens qu'ils décrivent rapporté à k */
 const PK={DXY:["USD",1],BRENT:["WTI",1],NDX:["SPX",1],DJI:["SPX",1],RUT:["SPX",1],ETH:["BTC",1],US5Y:["US10Y",1],US30Y:["US10Y",1],US3M:["US10Y",1]};
-function pressF(k,h,s){const g=isP(k)?[[k.slice(0,3),1],[k.slice(3),-1]]:[PK[k]||[k,1]],O=[];
- for(const n of T.news||[]){if(D.now-n.t>WD[h][0]*1.6*86400)continue;const m=g.find(q=>q[0]===n.s);if(!m){if(!n.s&&g.some(q=>n.tags.includes(q[0])))O.push({n,r:0});continue}
+function pressF(k,h,s){const g=isP(k)?[[k.slice(0,3),1],[k.slice(3),-1]]:[PK[k]||[k,1]],O=[],ref=Math.min(D.now,T.fx?.t||D.now),wd=new Date(ref*1000).getUTCDay(),from=ref-{"24H":1.25,"3J":wd>0&&wd<4?5.2:3.2,"1S":7.3,"1M":31}[h]*86400;
+ for(const n of T.news||[]){if(n.t<from)continue;const m=g.find(q=>q[0]===n.s);if(!m){if(!n.s&&g.some(q=>n.tags.includes(q[0])))O.push({n,r:0});continue}
   const d=m[1]*(n.d||0),w=n.why||[],tech=/price (forecast|analysis)|technical/i.test(n.title);if(d&&d!==s)continue;O.push({n,ok:d===s,r:(d===s?4:1)+(w.length?3:0)+(isP(k)&&g.every(q=>n.tags.includes(q[0]))?1:0)+(tech?-2:0)})}
  /* une raison sur un marché qu'on suit doit coller à ce qu'il a vraiment fait ; le dollar n'explique pas une paire sans dollar */
  const mk=t=>{const q=/du dollar$/.test(t)?"DXY":/taux américains$/.test(t)?"US10Y":/du pétrole$/.test(t)?"WTI":null,x=q&&T.assets[q]?.ch[h];return(!q||x==null||x*(/hausse/.test(t)?1:-1)>=0)&&!(isP(k)&&(/du dollar$/.test(t)&&!k.includes("USD")||/du yen$/.test(t)&&!k.includes("JPY")))};
@@ -35,7 +35,7 @@ const seek=k=>{const q=encodeURIComponent(isP(k)?EN[k.slice(0,3)]+" "+EN[k.slice
 /* -> {x, z, small, pro, con, news, ev} ; pro = va dans le sens du mouvement */
 function whyF(k,h="24H"){const cur_=!!FC[k],r=cur_?T.fx?.rows.find(r=>r.c===k):null,x=cur_?r?.ch[h]:T.assets[k]?.ch[h];if(x==null)return null;
  const z=cur_?(r.sig&&r.ch["24H"]?x/(Math.abs(r.ch["24H"])/r.sig*Math.sqrt(WD[h][0])):0):mvz(k,h)??0,s=Math.sign(x)||1,F=[],rho=T.rho?.[k]||{},add=(v,t,d,go)=>F.push({v,t,d,go});
- if(isP(k)&&T.fx){const a=k.slice(0,3),b=k.slice(3),A=T.fx.rows.find(r=>r.c===a).ch[h],B=T.fx.rows.find(r=>r.c===b).ch[h];if(A!=null&&B!=null){const m=Math.abs(A)>=Math.abs(B),c=m?a:b,v=m?A:B;F.lead=`${Math.abs(Math.abs(A)-Math.abs(B))<.25*Math.max(Math.abs(A),Math.abs(B))&&A*B<0?`Les deux devises jouent : ${a} ${pc(A)} et ${b} ${pc(B)} contre les sept autres.`:`Ça vient surtout ${DE[c]} : ${pc(v)} contre les sept autres, alors que ${m?b:a} fait ${pc(m?B:A)}.`}`}}
+ if(isP(k)&&T.fx){const a=k.slice(0,3),b=k.slice(3),A=T.fx.rows.find(r=>r.c===a).ch[h],B=T.fx.rows.find(r=>r.c===b).ch[h];if(A!=null&&B!=null){const m=Math.abs(A)>=Math.abs(B),c=m?a:b,v=m?A:B;F.leg=c;F.legS=Math.sign(v)||1;F.legV=v;F.lead=`${Math.abs(Math.abs(A)-Math.abs(B))<.25*Math.max(Math.abs(A),Math.abs(B))&&A*B<0?`Les deux devises jouent : ${a} ${pc(A)} et ${b} ${pc(B)} contre les sept autres.`:`Ça vient surtout ${DE[c]} : ${pc(v)} contre les sept autres, alors que ${m?b:a} fait ${pc(m?B:A)}.`}`}}
  for(const[d,e,w]of drv(k)){const q=mvz(d,h),c=rho[d];if(q==null||c==null||c*e<=0||Math.abs(q)<.35)continue;add(c*q,`${DN[d][q>0?0:1]} (${chT_(d,T.assets[d].ch[h],1)})`,`${w}. Lien sur 60 séances : ${sg(c,2)}`,href("graphique",d))}
  const cs=ccOf(k),us=!isP(k)&&!cur_;
  for(const q of D.board?.surprises||[]){const age=(Date.now()-D8(q.date))/864e5;if(!cs.includes(q.ccy)||age>WD[h][1]||Math.abs(q.z)<.5)continue;const inf=/inflation/i.test(q.label),e=us?(cls(k)==="Indices"?(inf?-1:1):cls(k)==="Métaux"?-1:cls(k)==="Volatilité"?0:1):q.ccy===cs[0]?1:-1;if(!e)continue;
@@ -43,23 +43,26 @@ function whyF(k,h="24H"){const cur_=!!FC[k],r=cur_?T.fx?.rows.find(r=>r.c===k):n
  if(h!=="24H"&&T.dfed!=null&&Math.abs(T.dfed)>=3){const e=k==="USD"||k==="DXY"||k.startsWith("USD")?1:k.endsWith("USD")||cls(k)==="Indices"||k==="XAU"||k==="XAG"||k==="BTC"?-1:cls(k)==="Taux"?1:0;if(e)add(e*T.dfed/8,`Le marché attend ${T.dfed>0?"une Fed plus dure":"une Fed plus souple"}`,`${sg(T.dfed,0)} pb en cinq séances sur le taux prévu dans six mois`,href("macro"))}
  if(h==="1M"){const c=T.cot[isP(k)?(k.slice(3)==="USD"?k.slice(0,3):k.slice(0,3)==="USD"?k.slice(3):""):FC[k]?k:{SPX:"S&P 500",DJI:"Dow Jones",DXY:"USD"}[k]||k],e=isP(k)&&k.slice(0,3)==="USD"?-1:1;if(c&&Math.abs(c.d4)>=3)add(e*c.d4/8,`Les spéculateurs ${c.d4>0?"achètent":"vendent"} (${c.name})`,`${sg(c.d4)} points en quatre semaines, d'après le COT`,href("cot"))}
  F.sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));
- const P=pressF(k,h,s),ev=(D.calendar?.events||[]).filter(e=>e.id&&cs.includes(e.ccy)&&e.impact==="High"&&Date.parse(e.t)<Date.now()&&Date.now()-Date.parse(e.t)<WD[h][1]*864e5).slice(-3);
- return{k,h,x,z,small:Math.abs(z)<.5,lead:F.lead,pro:F.filter(f=>f.v*s>0).slice(0,3),con:F.filter(f=>f.v*s<0).slice(0,2),news:P.items,th:P.th,ev}}
+ let P=pressF(k,h,s);if(F.leg&&!P.th.length){const q=pressF(F.leg,h,F.legS);if(q.th.length||!P.items.length)P={th:q.th,items:[...q.items,...P.items].slice(0,4),leg:F.leg}}const ev=(D.calendar?.events||[]).filter(e=>e.id&&cs.includes(e.ccy)&&e.impact==="High"&&Date.parse(e.t)<Date.now()&&Date.now()-Date.parse(e.t)<WD[h][1]*864e5).slice(-3);
+ return{k,h,x,z,leg:F.leg,legV:F.legV,small:Math.abs(z)<.5,lead:F.lead,pro:F.filter(f=>f.v*s>0).slice(0,3),con:F.filter(f=>f.v*s<0).slice(0,2),news:P.items,th:P.th,pleg:P.leg,ev}}
 const nmC=k=>FC[k]?k:nm(k),lcF=t=>/^(L[ea']|Le|La|Les) /.test(t)||/^L'/.test(t)?t[0].toLowerCase()+t.slice(1):t;
 /* une ligne, pour les tableaux et le brief */
-function whyLine(k,h="24H"){const w=whyF(k,h);if(!w)return"";const n=w.pro.slice(0,2).map(f=>lcF(f.t.replace(/ \([^)]*\)$/,"")));if(w.small)return"mouvement ordinaire";if(w.th.length)return`${w.th.slice(0,2).map(t=>t[0]).join(", ")} (presse)${n.length?` ; ${n[0]}`:""}`;if(n.length)return n.join(" ; ");return w.news.length?"rien de net dans les données, voir les titres":"pas de cause visible dans les données"}
+function whyLine(k,h="24H"){const w=whyF(k,h);if(!w)return"";const n=w.pro.slice(0,2).map(f=>lcF(f.t.replace(/ \([^)]*\)$/,"")));if(w.small)return"mouvement ordinaire";if(w.th.length)return`${w.th.slice(0,2).map(t=>t[0]).join(", ")} (presse)${n.length?` ; ${n[0]}`:""}`;if(n.length)return n.join(" ; ");const r=h==="1S"&&rpWhy(k);if(r)return r.length>90?r.slice(0,88).replace(/\s\S*$/,"")+"…":r;if(w.leg)return`surtout ${DE[w.leg].replace(/^du /,"le ").replace(/^de /,"")} qui ${w.legV>0?"monte":"baisse"} (${pc(w.legV)})`;return w.news.length?"raison peu claire, voir les titres":"raison peu claire"}
+const P_=w=>w.pleg?` sur ${DE[w.pleg].replace(/^du /,"le ").replace(/^de /,"")}`:"";
 const fac=f=>`<li><a href="${f.go}"><b>${esc(f.t)}</b></a><small>${esc(cap(f.d))}.</small></li>`;
-function whyBox(k,h="24H",full=true){const w=whyF(k,h);if(!w)return`<p class="mut">Pas encore de données sur cette période.</p>`;
- return `<div class="wy"><p class="wh"><b class="${cl(w.x)}">${esc(nmC(k))} ${FC[k]?pc(w.x):chT_(k,w.x)}</b> ${WD[h][2]}${w.small?", un mouvement ordinaire":Math.abs(w.z)>=2?", un mouvement inhabituel":""}.${w.lead?" "+esc(w.lead):""}</p>${w.small?`<p class="mut">C'est trop petit pour chercher une vraie cause. Voici quand même le contexte.</p>`:""}
- ${w.th.length||w.news.length?`<h3>Ce qu'écrit la presse</h3>${w.th.length?`<p class="pr">Raison${w.th.length>1?"s":""} citée${w.th.length>1?"s":""} : ${w.th.map(([t,n])=>`<b>${esc(t)}</b>${n>1?` (${n} titres)`:""}`).join(", ")}.</p>`:`<p class="mut">Pas de raison claire dans les titres.</p>`}${w.news.slice(0,full?4:2).map(newsL).join("")}${seek(k)}`:""}
+const whyT=k=>`<div class="wt">${["24H","3J","1S","1M"].map(h=>{const w=whyF(k,h),on=tb("wh","24H")===h;return w?`<button ${act("tab","wh",h)} aria-pressed="${on}"><span>${HZL[h]}</span><b class="${cl(w.x)}">${FC[k]?pc(w.x):chT_(k,w.x)}</b><em>${esc(whyLine(k,h))}</em></button>`:""}).join("")}</div>`;
+function whyBox(k,h="24H",full=true,fr=true){const w=whyF(k,h);if(!w)return`<p class="mut">Pas encore de données sur cette période.</p>`;
+ const rp=(h==="1S"||h==="3J")&&rpWhy(k);return `<div class="wy">${fr?whyT(k):""}<p class="wh"><b class="${cl(w.x)}">${esc(nmC(k))} ${FC[k]?pc(w.x):chT_(k,w.x)}</b> ${WD[h][2]}${w.small?", un mouvement ordinaire":Math.abs(w.z)>=2?", un mouvement inhabituel":""}.${w.lead?" "+esc(w.lead):""}</p>${w.small?`<p class="mut">C'est trop petit pour chercher une vraie cause. Voici quand même le contexte.</p>`:""}
+ ${rp?`<h3>D'après le weekly</h3><p>${esc(rp)}</p>`:""}
+ ${w.th.length||w.news.length?`<h3>Ce qu'écrit la presse${P_(w)}</h3>${w.th.length?`<p class="pr">Raison${w.th.length>1?"s":""} citée${w.th.length>1?"s":""} : ${w.th.map(([t,n])=>`<b>${esc(t)}</b>${n>1?` (${n} titres)`:""}`).join(", ")}.</p>`:`<p class="mut">Pas de raison claire dans les titres.</p>`}${w.news.slice(0,full?4:2).map(newsL).join("")}${seek(k)}`:""}
  ${w.pro.length?`<h3>${w.small?"Dans le même sens":"Ce que montrent les marchés"}</h3><ul>${w.pro.map(fac).join("")}</ul>`:`<h3>Ce que montrent les marchés</h3><p>Aucun autre marché suivi n'explique ce mouvement.</p>`}
  ${w.con.length?`<h3>Ce qui va contre</h3><ul>${w.con.map(fac).join("")}</ul>`:""}
  ${full&&w.ev.length?`<h3>Publié entre-temps</h3><ul>${w.ev.map(e=>`<li><a href="${href("annonces",e.id)}">${esc(e.event)}</a><small>${esc(e.ccy)}, ${day(iso(e.t))}${e.act?`, réel ${esc(e.act)}${e.cons?` pour ${esc(e.cons)} attendu`:""}`:""}</small></li>`).join("")}</ul>`:""}
  ${w.news.length?"":seek(k)}</div>`}
-const whyTabs=()=>tabs("wh",[["24H","24 h"],["1S","1 sem."],["1M","1 mois"]],tb("wh","24H"));
+const whyTabs=()=>tabs("wh",[["24H","24 h"],["3J","72 h"],["1S","1 sem."],["1M","1 mois"]],tb("wh","24H"));
 const WI="La presse : titres du Wall Street Journal, de MarketWatch, FXStreet, OilPrice et investingLive, triés selon l'actif et le sens du mouvement ; la raison est reconnue par mots-clés, ouvre l'article pour vérifier. Les marchés : une cause est retenue si elle est logique, si le lien se voit dans les 60 dernières séances et si le moteur a vraiment bougé. C'est une lecture des données, pas une preuve.";
 const whyPn=(t,ks,c="")=>pn_(t,"",ks.map(k=>whyBox(k,tb("wh","24H"),ks.length===1)).join(""),{png:0,r:whyTabs(),i:WI,c:"why "+c});
-const whyRow=(t,ks)=>`<section class="pn why"><header><h2>${t}</h2><span class="rt">${whyTabs()}<b class="nfo" data-t="${esc(WI)}" tabindex="0">i</b></span></header><div class="w3">${ks.map(k=>whyBox(k,tb("wh","24H"),ks.length<3)).join("")}</div></section>`;
+const whyRow=(t,ks)=>`<section class="pn why"><header><h2>${t}</h2><span class="rt">${whyTabs()}<b class="nfo" data-t="${esc(WI)}" tabindex="0">i</b></span></header><div class="w3">${ks.map(k=>`<div><h3 class="wn">${FC[k]?cc(k):esc(nm(k))}</h3>${whyT(k)}</div>`).join("")}</div><details class="wd" data-k="wd"><summary>Voir les titres de presse et les liens entre marchés, ${WD[tb("wh","24H")][2]}</summary><div class="w3">${ks.map(k=>whyBox(k,tb("wh","24H"),ks.length<3,false)).join("")}</div></details></section>`;
 
 /* ---- phrases propres à certains onglets ---- */
 function trendWhy(t){const a=T.assets[t.k],f_=t.f,L=[],q=x=>Math.abs(x)>=60?"nettement ":Math.abs(x)<25?"légèrement ":"";

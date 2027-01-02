@@ -16,9 +16,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 if sys.version_info < (3, 9):
     sys.exit("Python 3.9 ou plus récent est nécessaire : https://www.python.org/downloads/")
 
+import ai
 import desk
 import feeds
 import model
+import reports
 import sources
 import terminal
 import updater
@@ -31,17 +33,29 @@ RELEASE = updater.release()
 VERSION = RELEASE["version"]
 SCHEMA = 3  # à augmenter quand le format des données mises en cache change
 STATIC = {"/": "index.html", "/index.html": "index.html", "/style.css": "style.css", "/core.js": "core.js",
-          "/market.js": "market.js", "/desk.js": "desk.js", "/bpcve.js": "bpcve.js", "/memo.js": "memo.js", "/term.js": "term.js", "/why.js": "why.js"}
+          "/market.js": "market.js", "/desk.js": "desk.js", "/bpcve.js": "bpcve.js", "/memo.js": "memo.js", "/term.js": "term.js", "/why.js": "why.js", "/ai.js": "ai.js", "/guide.js": "guide.js", "/report.js": "report.js"}
 IDLE_EXIT = 15 * 60  # l'app se ferme seule 15 min après la fermeture de la fenêtre
 
 # source : (fonction, fraîcheur en secondes, libellé)
+def any_rates():
+    """Myfxbook d'abord ; s'il refuse, les taux relevés sur les sites des banques centrales et déposés avec le weekly."""
+    try:
+        return sources.fetch_rates()
+    except sources.SourceError:
+        t = (STORE.data.get("weekly_ai") or {}).get("taux")
+        if t:
+            return t
+        raise
+
+
 SOURCES = {
+    "weekly_ai": (lambda: reports.fetch(), 30 * 60, "Weekly et taux directeurs relevés par Claude"),
     "prices": (lambda: sources.fetch_prices(), 60, "Prix (Yahoo Finance)"),
     "weekly": (lambda: sources.fetch_weekly(), 12 * 3600, "Historique 10 ans (Yahoo Finance)"),
     "sentiment": (lambda: sources.fetch_sentiment(), 15 * 60, "Sentiment retail (Myfxbook)"),
     "calendar": (lambda: sources.fetch_calendar(), 10 * 60, "Chiffres réels et semaines suivantes (Myfxbook)"),
     "ff": (lambda: sources.fetch_ff(), 65 * 60, "Calendrier éco (Forex Factory)"),
-    "rates": (lambda: sources.fetch_rates(), 3 * 3600, "Taux directeurs (Myfxbook)"),
+    "rates": (lambda: any_rates(), 3 * 3600, "Taux directeurs (Myfxbook, sinon banques centrales)"),
     "cot": (lambda: sources.fetch_cot(), 6 * 3600, "COT (CFTC)"),
     "oecd": (lambda: sources.fetch_oecd(), 12 * 3600, "Inflation, chômage, PIB (OCDE)"),
     "fred": (lambda: sources.fetch_fred(CONFIG.get("fred_api_key", "")), 6 * 3600, "Rendements, crédit (FRED)"),
@@ -53,7 +67,15 @@ SOURCES = {
     "news": (lambda: feeds.fetch_news(STORE.data.get("news")), 10 * 60, "Presse (WSJ, MarketWatch, FXStreet, OilPrice, investingLive, banques centrales)"),
     "long": (lambda: feeds.fetch_long(), 12 * 3600, "Saisonnalité 10 ans (Yahoo Finance)"),
 }
-TERMINAL = ("univ", "intra", "hourly", "fedfut", "news", "long")  # n'entrent pas dans le score : pas de recalcul du modèle
+TERMINAL = ("univ", "intra", "hourly", "fedfut", "news", "long", "weekly_ai")  # n'entrent pas dans le score : pas de recalcul du modèle
+
+
+def save_config():
+    p = os.path.join(DATA, "config.json")
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(CONFIG, f, indent=2, ensure_ascii=False)
+    os.chmod(p + ".tmp", 0o600)  # contient des clés : lisible par toi seul
+    os.replace(p + ".tmp", p)
 
 
 def load_config():
@@ -120,6 +142,7 @@ NOTES = None
 STATE = {"board": None, "ver": 0, "val": None, "val_err": None, "seen": time.monotonic()}
 WAKE = threading.Event()
 BUILD = threading.Lock()
+AILOCK = threading.Lock()
 
 
 def rebuild():
@@ -157,7 +180,7 @@ def term():
         if TERM.get("ver") != ver:
             with STORE.lock:
                 data = dict(STORE.data)
-            TERM["body"] = json.dumps({"ver": ver, **terminal.build(data, STATE["board"])}, allow_nan=False).encode()
+            TERM["body"] = json.dumps({"ver": ver, "rep": {k: (data.get("weekly_ai") or {}).get(k) for k in ("index", "last")}, **terminal.build(data, STATE["board"])}, allow_nan=False).encode()
             TERM["ver"] = ver
         return TERM["body"]
 
@@ -189,6 +212,10 @@ def refresh(k):
         STORE.put(k, SOURCES[k][0]())
         if k in TERMINAL:
             STATE["tver"] = STATE.get("tver", 0) + 1
+            if k == "weekly_ai" and "rates" not in STORE.data:
+                with STORE.lock:
+                    STORE.force.add("rates")
+                WAKE.set()
             return
         rebuild()
         if k in ("weekly", "cot", "fred"):
@@ -254,7 +281,7 @@ def payload():
     u = STATE.get("upd")
     return {"app": {"version": VERSION, "auto": updater.enabled(), "busy": bool(STATE.get("upd_busy")), "err": STATE.get("upd_err"),
                     "t": STATE.get("upd_t"), "new": {"version": u[0]["version"], "notes": u[0].get("notes", [])} if u else None},
-            "ver": STATE["ver"], "tver": STATE.get("tver", 0), "now": time.time(), "board": STATE["board"], "status": status(),
+            "ai": ai.status(CONFIG), "ver": STATE["ver"], "tver": STATE.get("tver", 0), "now": time.time(), "board": STATE["board"], "status": status(),
             "calendar": STATE.get("cal"), "ann": STATE.get("ann") or [], "weights": weights(), "defaults": model.DEFAULT_WEIGHTS,
             "pillars": {k: {"block": b, "name": n} for k, (b, n, _) in model.PILLARS.items()},
             "ipillars": {k: n for k, (_, n, _) in model.IDX_PILLARS.items()} | model.IDX_LT,
@@ -309,6 +336,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, candles(q["s"], q["tf"]))
             except sources.SourceError as e:
                 return self.send(502, {"error": str(e)})
+        if self.path.startswith("/api/report?"):
+            w = dict(urllib.parse.parse_qsl(self.path.split("?", 1)[1])).get("w", "")
+            try:
+                r = (STORE.data.get("weekly_ai") or {}).get("last")
+                return self.send(200, r if r and r.get("semaine") == w else reports.one(w))
+            except (sources.SourceError, ValueError) as e:
+                return self.send(502, {"error": str(e)})
         if self.path == "/api/notes":
             return self.send(200, NOTES.all())
         if self.path == "/api/ping":
@@ -350,10 +384,39 @@ class Handler(BaseHTTPRequestHandler):
             except (KeyError, TypeError, ValueError):
                 return self.send(400, {"error": "poids invalides"})
             CONFIG["weights"] = w
-            with open(os.path.join(DATA, "config.json"), "w", encoding="utf-8") as f:
-                json.dump(CONFIG, f, indent=2, ensure_ascii=False)
+            save_config()
             rebuild()
             return self.send(200, payload())
+        if self.path == "/api/ai/set":
+            m, key = body.get("mode"), body.get("key")
+            if m not in ("api", "claude", "") or (key is not None and not (isinstance(key, str) and 20 <= len(key.strip()) <= 300)):
+                return self.send(400, {"error": "clé au mauvais format"})
+            if key:
+                CONFIG["anthropic_api_key"] = key.strip()
+            if body.get("forget"):
+                CONFIG.pop("anthropic_api_key", None)
+            if body.get("model") in ai.MODELS:
+                CONFIG["ai_model"] = body["model"]
+            CONFIG["ai_mode"] = m
+            save_config()
+            return self.send(200, ai.status(CONFIG))
+        if self.path in ("/api/ai", "/api/ai/prompt"):
+            ctx, q = body.get("ctx"), str(body.get("q") or "")
+            try:
+                if not isinstance(ctx, dict):
+                    raise ai.AIError("contexte manquant")
+                if self.path.endswith("prompt"):
+                    return self.send(200, {"text": ai.SYSTEM + "\n\n" + ai.prompt(body.get("task"), ctx, q)})
+                if "paste" in body:
+                    return self.send(200, ai.parse(str(body["paste"])))
+                if not AILOCK.acquire(blocking=False):
+                    raise ai.AIError("une recherche est déjà en cours, attends qu'elle finisse")
+                try:
+                    return self.send(200, ai.ask(CONFIG, body.get("task"), ctx, q))
+                finally:
+                    AILOCK.release()
+            except ai.AIError as e:
+                return self.send(400, {"error": str(e)})
         if self.path == "/api/refresh":
             # relance immédiate, sauf pour ce qui a moins d'une minute (et les 43 pages d'indicateurs : 1 h)
             with STORE.lock:

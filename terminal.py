@@ -11,7 +11,7 @@ from statistics import mean, pstdev
 from feeds import MAJ, UNIV
 from model import CCY, PAIRS, cot_stats
 
-HZ = {"24H": 1, "1S": 7, "1M": 30, "3M": 91, "1A": 365}
+HZ = {"24H": 1, "3J": 3, "1S": 7, "1M": 30, "3M": 91, "1A": 365}
 
 
 def r4(x, d=4):
@@ -73,6 +73,9 @@ def fx(data):
             out["win"][name] = window(ts, s, a)
             for c, x in since(ts, s, a).items():
                 ch[c][h] = x
+        if len(ts) > 73:  # 72 heures de cotation, week-end non compté
+            for c in CCY:
+                ch[c]["3J"] = s[c][-1] - s[c][-73]
     if data.get("intra"):
         ts, s = strength(data["intra"]["q"])
         a = ts[-1] - 86400
@@ -136,7 +139,7 @@ def perf(k, ds, p):
     last = date.fromisoformat(ds[-1])
     out = {}
     for h, n in HZ.items():
-        i = len(p) - 2 if h == "24H" else bisect_right(ds, (last - timedelta(days=n)).isoformat()) - 1
+        i = len(p) - 2 if h == "24H" else len(p) - 4 if h == "3J" else bisect_right(ds, (last - timedelta(days=n)).isoformat()) - 1
         if i >= 0:
             out[h] = r4((p[-1] - p[i]) * 100, 1) if is_rate(k) else r4((p[-1] / p[i] - 1) * 100, 3)
     i = bisect_right(ds, f"{last.year - 1}-12-31") - 1
