@@ -126,6 +126,22 @@ def series(data):
     return out
 
 
+def control(data):
+    """Contrôle indépendant : nos prix de clôture face aux cours officiels de la BCE du même jour."""
+    e, U = data.get("ecb"), (data.get("univ") or {}).get("q") or {}
+    if not e or not all(c in U for c in MAJ):
+        return None
+    v = {"USD": 1.0}
+    for c, (_, s) in MAJ.items():
+        p = dict(U[c]["h"]).get(e["d"])
+        if p:
+            v[c] = p if s > 0 else 1 / p
+    if "EUR" not in v:
+        return None
+    gap = {c: r4((v["EUR"] / v[c] / x - 1) * 100, 2) for c, x in e["q"].items() if c in v}
+    return {"d": e["d"], "gap": gap, "max": max((abs(x) for x in gap.values()), default=None), "bad": [c for c, x in gap.items() if abs(x) > 1.5]}
+
+
 def is_rate(k):
     return k in UNIV and UNIV[k][2] == "Taux"
 

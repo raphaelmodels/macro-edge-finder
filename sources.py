@@ -425,6 +425,19 @@ def fetch_sentiment():
     return parse_sentiment(get(MFX + "/community/outlook", 60))
 
 
+def parse_ecb(x):
+    """Cours de référence de la BCE : {"d": date, "q": {devise: unités pour un euro}}."""
+    d = re.search(r"<Cube time=['\"](\d{4}-\d\d-\d\d)", x)
+    q = {c: float(v) for c, v in re.findall(r"currency=['\"]([A-Z]{3})['\"] rate=['\"]([\d.]+)", x) if c in CCY}
+    if not d or len(q) < 7:
+        raise SourceError("BCE : format inattendu")
+    return {"d": d.group(1), "q": q}
+
+
+def fetch_ecb():
+    return parse_ecb(get("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml", 20))
+
+
 def fetch_rates():
     return parse_rates(get(MFX + "/forex-economic-calendar/interest-rates", 60))
 

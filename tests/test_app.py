@@ -344,6 +344,22 @@ class Terminal(unittest.TestCase):
         self.assertEqual(sorted(r), sorted(reports.CCY))
         self.assertIsNone(reports.rates({"taux": {"USD": {"rate": 1, "prev": 1}}}))
 
+    def test_controle_bce(self):
+        import sources
+        import terminal
+        x = "<Cube time='2026-12-31'>" + "".join(f"<Cube currency='{c}' rate='{v}'/>" for c, v in dict(USD=1.05, JPY=170, GBP=.83, CHF=.92, AUD=1.63, NZD=1.97, CAD=1.52, SEK=11).items())
+        e = sources.parse_ecb(x)
+        self.assertEqual((e["d"], len(e["q"])), ("2026-12-31", 7))
+        q = {}
+        for c, (_, s) in terminal.MAJ.items():
+            u = 1.05 if c == "EUR" else 1.05 / e["q"][c]  # valeur en dollars
+            q[c] = {"h": [["2026-12-31", u if s > 0 else 1 / u]]}
+        r = terminal.control({"ecb": e, "univ": {"q": q}})
+        self.assertEqual((len(r["gap"]), r["max"], r["bad"]), (7, 0, []))
+        q["GBP"]["h"][0][1] *= 1.03
+        self.assertEqual(terminal.control({"ecb": e, "univ": {"q": q}})["bad"], ["GBP"])
+        self.assertIsNone(terminal.control({}))
+
     def test_ai(self):
         import ai
         self.assertEqual(ai.parse('bla {x} ```json\n{"a": {"url": "javascript:x", "b": "c"}}\n```'), {"a": {"b": "c"}})

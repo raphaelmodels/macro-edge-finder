@@ -56,6 +56,7 @@ SOURCES = {
     "calendar": (lambda: sources.fetch_calendar(), 10 * 60, "Chiffres réels et semaines suivantes (Myfxbook)"),
     "ff": (lambda: sources.fetch_ff(), 65 * 60, "Calendrier éco (Forex Factory)"),
     "rates": (lambda: any_rates(), 3 * 3600, "Taux directeurs (Myfxbook, sinon banques centrales)"),
+    "ecb": (lambda: sources.fetch_ecb(), 6 * 3600, "Cours officiels des devises (BCE), pour contrôle"),
     "cot": (lambda: sources.fetch_cot(), 6 * 3600, "COT (CFTC)"),
     "oecd": (lambda: sources.fetch_oecd(), 12 * 3600, "Inflation, chômage, PIB (OCDE)"),
     "fred": (lambda: sources.fetch_fred(CONFIG.get("fred_api_key", "")), 6 * 3600, "Rendements, crédit (FRED)"),
@@ -67,7 +68,7 @@ SOURCES = {
     "news": (lambda: feeds.fetch_news(STORE.data.get("news")), 10 * 60, "Presse (WSJ, MarketWatch, FXStreet, OilPrice, investingLive, banques centrales)"),
     "long": (lambda: feeds.fetch_long(), 12 * 3600, "Saisonnalité 10 ans (Yahoo Finance)"),
 }
-TERMINAL = ("univ", "intra", "hourly", "fedfut", "news", "long", "weekly_ai")  # n'entrent pas dans le score : pas de recalcul du modèle
+TERMINAL = ("univ", "intra", "hourly", "fedfut", "news", "long", "weekly_ai", "ecb")  # n'entrent pas dans le score : pas de recalcul du modèle
 
 
 def save_config():
@@ -180,7 +181,7 @@ def term():
         if TERM.get("ver") != ver:
             with STORE.lock:
                 data = dict(STORE.data)
-            TERM["body"] = json.dumps({"ver": ver, "rep": {k: (data.get("weekly_ai") or {}).get(k) for k in ("index", "last")}, **terminal.build(data, STATE["board"])}, allow_nan=False).encode()
+            TERM["body"] = json.dumps({"ver": ver, "ctl": terminal.control(data), "rep": {k: (data.get("weekly_ai") or {}).get(k) for k in ("index", "last")}, **terminal.build(data, STATE["board"])}, allow_nan=False).encode()
             TERM["ver"] = ver
         return TERM["body"]
 

@@ -14,7 +14,11 @@ Un rapport par semaine écoulée, en français, pour un étudiant en finance de 
 - Au moins 10 sources datées de la semaine, et au moins 6 médias ou institutions différents. À chercher en priorité : ING Think, Reuters, Bloomberg, Financial Times,
   Horacle Capital, Investing.com, Forex Factory, Trading Economics, WSJ, banques centrales, BLS, Eurostat, AIE, CFTC.
 - Un site qui refuse la lecture n'est pas contourné : utiliser ce que la recherche montre, ou une autre source. Ne citer que des pages réellement trouvées.
-- Un chiffre important est vérifié sur deux sources. S'il reste un doute, l'écrire ou l'enlever.
+- Ordre de confiance : 1) source d'origine (banque centrale, institut statistique, CFTC, AIE, entreprise) ; 2) agences et grands journaux (Reuters, Bloomberg, FT, WSJ), recherche de banque (ING) ; 3) agrégateurs (Trading Economics, Investing.com, Forex Factory) pour le calendrier et le consensus.
+- Jamais de forum, de réseau social, de blog anonyme, de site de signaux ni de texte manifestement généré.
+- Chaque chiffre clé (taux, inflation, emploi, variation d'un marché) est vérifié sur deux sources indépendantes, dont la source d'origine quand elle existe. Vérifier aussi la date : un vieux chiffre est une erreur.
+- Un chiffre qui n'a qu'une source porte la mention « non recoupé ». Si deux sources se contredisent, le dire. S'il reste un doute, enlever le chiffre.
+- Avant de publier, relire chaque chiffre du rapport face à sa source.
 - Dans les textes, renvoyer aux sources par `[1]`, `[2]`... (place dans la liste `sources`, à partir de 1).
 
 ## Les quatre parties

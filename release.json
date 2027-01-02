@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 11,
   "files": [
     "app.py",
     "desk.py",
@@ -26,10 +26,7 @@
     "static/guide.js"
   ],
   "notes": [
-    "Design plus clair et plus léger.",
-    "Un copilote IA pour tes thèses et tes annonces.",
-    "Le weekly écrit chaque dimanche matin.",
-    "Les raisons des mouvements sur 24 h, 72 h, une semaine et un mois.",
-    "« Comprendre cette page » dans chaque onglet."
+    "La devise responsable d'un mouvement est mieux désignée, même le week-end.",
+    "Les prix des devises sont contrôlés avec les cours officiels de la BCE."
   ]
 }
