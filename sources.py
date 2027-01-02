@@ -286,6 +286,23 @@ def fetch_fred(key):
     return {"y10": y10, "us": us, "warn": e1 + e2}
 
 
+# séries officielles ou de référence, pour contrôler les prix de Yahoo : clé de l'app -> (série FRED, écart toléré)
+FRED_CTL = {"SPX": ("SP500", 0.5), "NDX": ("NASDAQ100", 0.5), "DJI": ("DJIA", 0.5), "VIX": ("VIXCLS", 4), "WTI": ("DCOILWTICO", 6),
+            "US10Y": ("DGS10", 12), "US5Y": ("DGS5", 12), "US30Y": ("DGS30", 12)}  # en %, et en points de base pour les taux
+
+
+def fetch_ctl(key):
+    """Dernières valeurs publiées par la Fed de Saint-Louis (S&P, Cboe, EIA, Trésor américain)."""
+    if not key:
+        raise SourceError("clé FRED absente de config.json")
+
+    def one(k):
+        q = urllib.parse.urlencode({"series_id": FRED_CTL[k][0], "api_key": key, "file_type": "json", "sort_order": "desc", "limit": 8})
+        return parse_fred(get_json("https://api.stlouisfed.org/fred/series/observations?" + q))[-3:]
+    out, errs = _many(one, FRED_CTL, 3)
+    return {"q": out, "warn": errs}
+
+
 # ------------------------------------------------------------------ Myfxbook : sentiment, taux, calendrier, surprises
 MFX = "https://www.myfxbook.com"
 _strip = re.compile(r"<[^>]+>")

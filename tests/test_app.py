@@ -355,10 +355,25 @@ class Terminal(unittest.TestCase):
             u = 1.05 if c == "EUR" else 1.05 / e["q"][c]  # valeur en dollars
             q[c] = {"h": [["2026-12-31", u if s > 0 else 1 / u]]}
         r = terminal.control({"ecb": e, "univ": {"q": q}})
-        self.assertEqual((len(r["gap"]), r["max"], r["bad"]), (7, 0, []))
+        self.assertEqual((len(r["rows"]), r["bad"]), (7, []))
         q["GBP"]["h"][0][1] *= 1.03
-        self.assertEqual(terminal.control({"ecb": e, "univ": {"q": q}})["bad"], ["GBP"])
+        q["US10Y"], q["SPX"] = {"h": [["2026-12-30", 4.5]]}, {"h": [["2026-12-30", 7000]]}
+        r = terminal.control({"ecb": e, "univ": {"q": q}, "ctl": {"q": {"US10Y": [["2026-12-30", 4.52]], "SPX": [["2026-12-30", 6800]], "WTI": [["2026-12-30", 80]]}}})
+        self.assertEqual(r["bad"], ["EURGBP", "SPX"])
+        self.assertAlmostEqual(next(x["gap"] for x in r["rows"] if x["k"] == "US10Y"), -2)
         self.assertIsNone(terminal.control({}))
+
+    def test_ton(self):
+        import press
+        for t, w in [("U.S. jobless claims rose last week", [["USD", "eco", -1]]), ("Canada retail sales beat forecasts", [["CAD", "eco", 1]]),
+                     ("Dovish RBA weighs on Aussie", [["AUD", "pol", -1]]), ("Fed rate cut bets fade", [["USD", "pol", 1]]), ("Fed hike bets fade", [["USD", "pol", -1]]),
+                     ("South Korea's exports hit record", []), ("Euro falls sharply", [])]:
+            self.assertEqual(press.macro(t), w, t)
+        it = [{"t": 1e9 - i * 3600, "src": "A", "title": f"Hawkish Fed {i}", "mac": [["USD", "pol", 1]]} for i in range(6)]
+        r = press.tone(it + it, 1e9)
+        self.assertEqual((r["USD"]["n"], r["USD"]["pol"]), (6, [6, 0]))
+        self.assertTrue(60 < r["USD"]["score"] < 100)
+        self.assertEqual(press.tone(it, 1e9 + 30 * 86400), {})
 
     def test_ai(self):
         import ai

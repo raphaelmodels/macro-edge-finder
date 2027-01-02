@@ -8,6 +8,7 @@ from bisect import bisect_right
 from datetime import date, datetime, timedelta, timezone
 from statistics import mean, pstdev
 
+import sources
 from feeds import MAJ, UNIV
 from model import CCY, PAIRS, cot_stats
 
@@ -127,19 +128,31 @@ def series(data):
 
 
 def control(data):
-    """Contrôle indépendant : nos prix de clôture face aux cours officiels de la BCE du même jour."""
+    """Contrôle indépendant des prix : devises face à la BCE, grands marchés face aux séries de la Fed de Saint-Louis, même jour."""
     e, U = data.get("ecb"), (data.get("univ") or {}).get("q") or {}
-    if not e or not all(c in U for c in MAJ):
-        return None
-    v = {"USD": 1.0}
-    for c, (_, s) in MAJ.items():
-        p = dict(U[c]["h"]).get(e["d"])
-        if p:
-            v[c] = p if s > 0 else 1 / p
-    if "EUR" not in v:
-        return None
-    gap = {c: r4((v["EUR"] / v[c] / x - 1) * 100, 2) for c, x in e["q"].items() if c in v}
-    return {"d": e["d"], "gap": gap, "max": max((abs(x) for x in gap.values()), default=None), "bad": [c for c, x in gap.items() if abs(x) > 1.5]}
+    out = {"rows": [], "bad": []}
+
+    def add(k, d, ours, ref, gap, tol, src):
+        out["rows"].append({"k": k, "d": d, "a": r4(ours, 4), "b": r4(ref, 4), "gap": r4(gap, 2), "tol": tol, "src": src})
+        if abs(gap) > tol:
+            out["bad"].append(k)
+    if e and all(c in U for c in MAJ):
+        v = {"USD": 1.0}
+        for c, (_, s) in MAJ.items():
+            p = dict(U[c]["h"]).get(e["d"])
+            if p:
+                v[c] = p if s > 0 else 1 / p
+        if "EUR" in v:
+            for c, x in e["q"].items():
+                if c in v:
+                    add("EUR" + c, e["d"], v["EUR"] / v[c], x, (v["EUR"] / v[c] / x - 1) * 100, 1.5, "BCE")
+    for k, obs in ((data.get("ctl") or {}).get("q") or {}).items():
+        h = dict(U[k]["h"]) if k in U else {}
+        for d, x in reversed(obs):
+            if d in h and x:
+                add(k, d, h[d], x, (h[d] - x) * 100 if is_rate(k) else (h[d] / x - 1) * 100, sources.FRED_CTL[k][1], "FRED")
+                break
+    return out if out["rows"] else None
 
 
 def is_rate(k):

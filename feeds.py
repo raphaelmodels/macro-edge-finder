@@ -112,6 +112,9 @@ def fetch_fedfut(now=None):
 
 # ------------------------------------------------------------------ fils d'actualité (RSS) : titre et lien seulement
 RSS = [("Wall Street Journal", "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain", None),
+       ("Wall Street Journal", "https://feeds.content.dowjones.io/public/rss/socialeconomyfeed", None),
+       ("ING Think", "https://think.ing.com/rss/", None),
+       ("Investing.com", "https://www.investing.com/rss/news_1.rss", None),
        ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories", None),
        ("FXStreet", "https://www.fxstreet.com/rss/news", None),
        ("OilPrice", "https://oilprice.com/rss/main", None),
@@ -120,7 +123,7 @@ RSS = [("Wall Street Journal", "https://feeds.content.dowjones.io/public/rss/RSS
        ("BCE", "https://www.ecb.europa.eu/rss/press.xml", "EUR"),
        ("Banque d'Angleterre", "https://www.bankofengland.co.uk/rss/news", "GBP"),
        ("Banque du Japon", "https://www.boj.or.jp/en/rss/whatsnew.xml", "JPY")]
-PRESS = ("Wall Street Journal", "MarketWatch", "FXStreet", "OilPrice")  # on n'y garde que les titres qui parlent d'un actif suivi
+PRESS = ("Wall Street Journal", "ING Think", "Investing.com", "MarketWatch", "FXStreet", "OilPrice")  # on n'y garde que les titres qui parlent d'un actif suivi
 
 
 def _loc(e):
@@ -153,7 +156,7 @@ def parse_rss(txt, src, tag=None):
             continue
         if tag and tag not in r["tags"]:
             r["tags"].insert(0, tag)
-        out.append({"t": t, "src": src, "title": title[:240], "link": link, **r})
+        out.append({"t": t, "src": src, "title": title[:240], "link": link, "mac": press.macro(title), **r})
     return out
 
 
@@ -163,7 +166,7 @@ def fetch_news(old=None, now=None):
     out, errs = _many(lambda i: parse_rss(get(RSS[i][1], 20), RSS[i][0], RSS[i][2]), range(len(RSS)))
     if not any(out.values()):
         raise SourceError("aucun fil lisible")
-    past = [{**r, **({} if "why" in r else press.read(r["title"]))} for r in (old or {}).get("items") or []]
+    past = [{**r, **({} if "why" in r else press.read(r["title"])), "mac": press.macro(r["title"])} for r in (old or {}).get("items") or []]
     rows, seen = [], set()
     for r in sorted([r for v in out.values() for r in v[:60]] + past, key=lambda r: -r["t"]):
         k = r["title"].lower()

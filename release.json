@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 12,
   "files": [
     "app.py",
     "desk.py",
@@ -26,7 +26,9 @@
     "static/guide.js"
   ],
   "notes": [
-    "La devise responsable d'un mouvement est mieux désignée, même le week-end.",
-    "Les prix des devises sont contrôlés avec les cours officiels de la BCE."
+    "Les dernières news éco en tête du brief.",
+    "Le ton macro de la presse, devise par devise.",
+    "Les prix sont contrôlés chaque jour avec la BCE et la Fed de Saint-Louis.",
+    "La fiabilité des scores est affichée au-dessus d'eux."
   ]
 }

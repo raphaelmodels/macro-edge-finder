@@ -7,7 +7,7 @@ const srcL=L=>{const A=(L||[]).filter(s=>s?.url);return A.length?`<p class="mut 
 const aiFoot=a=>`<p class="mut sm">Écrit par une IA${a.t?`, ${ago(a.t/1000)}`:""}${a._cout?`, environ ${f(a._cout,2)} $`:""}. Ouvre les sources avant de t'en servir.</p>`;
 /* contexte commun : ce que le tableau de bord sait déjà */
 function aiCtx(k){const c={date:dlong(new Date()),regime:D.board?.regime?frn(D.board.regime.parts.join(", ")):null,fed:fedLine()};
- if(D.board?.rates)c.taux_directeurs=Object.fromEntries(Object.entries(D.board.rates).map(([x,r])=>[x,{taux:r.rate,avant:r.prev,prochaine:r.next}]));
+ if(T?.ton)c.ton_presse_7j=Object.fromEntries(Object.entries(T.ton).map(([x,t])=>[x,{note:t.score,titres:t.n}]));if(D.board?.rates)c.taux_directeurs=Object.fromEntries(Object.entries(D.board.rates).map(([x,r])=>[x,{taux:r.rate,avant:r.prev,prochaine:r.next}]));
  if(k&&T?.assets[k]){const a=T.assets[k];c.actif={nom:nm(k),prix:a.last,variations:Object.fromEntries(HZN.map(h=>[HZL[h],chT_(k,a.ch[h])])),causes_reperees:Object.fromEntries(["24H","3J","1S"].map(h=>[HZL[h],whyLine(k,h)])),tendance:T.trend.find(t=>t.k===k)?.score??null};
   const g=isP(k)?[k.slice(0,3),k.slice(3)]:[PK[k]?.[0]||k,"USD"];c.titres=(T.news||[]).filter(n=>n.tags.some(t=>g.includes(t))).slice(0,14).map(n=>({t:n.title,source:n.src,date:iso(n.t*1000)}));
   for(const x of isP(k)?g:[k]){const q=T.cot[x];if(q)(c.cot??={})[x]={percentile_3ans:q.pct,variation_4s:q.d4}}
