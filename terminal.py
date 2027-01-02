@@ -4,6 +4,7 @@ Fonctions pures : données en cache -> tableaux prêts à afficher. Une source a
 """
 import calendar
 import math
+import traceback
 from bisect import bisect_right
 from datetime import date, datetime, timedelta, timezone
 from statistics import mean, pstdev
@@ -310,6 +311,9 @@ def seasons(L, today):
     """Sur les années passées : mois par mois, prochaines fenêtres, chemin moyen de l'année."""
     out = {}
     for k, h in L.items():
+        h = [x for x in h if x[1] and x[1] > 0]
+        if len(h) < 60:
+            continue
         ds, lp = [d for d, _ in h], [math.log(p) for _, p in h]
         years = [y for y in range(int(ds[0][:4]) + 1, today.year) if at(ds, lp, date(y, 1, 1)) is not None]
         if len(years) < 5:
@@ -539,6 +543,15 @@ def names():
     return {k: {"n": v[1], "cls": v[2], "d": v[3]} for k, v in UNIV.items()}
 
 
+def part(fn, default):
+    """Un calcul annexe qui échoue ne doit pas priver l'app de toutes les pages."""
+    try:
+        return fn()
+    except Exception:
+        traceback.print_exc()
+        return default
+
+
 def build(data, board, today=None):
     today = today or datetime.now(timezone.utc).date()
     S = series(data)
@@ -548,7 +561,7 @@ def build(data, board, today=None):
         sd = pstdev(r[-60:]) if len(r) >= 60 else None
         assets[k] = {"last": p[-1], "ch": perf(k, ds, p), "sig": r4(abs(r[-1]) / sd, 1) if sd else None, "sd": r4(sd * 100, 4) if sd else None, "sp": [float(f"{x:.6g}") for x in p[-60:]],
                      "date": ds[-1], "hi": max(p[-252:]), "lo": min(p[-252:])}
-    seas = seasons(long_series(data), today) if data.get("long") else {}
+    seas = part(lambda: seasons(long_series(data), today), {}) if data.get("long") else {}
     cots = cot(data, today)
     tr = trend(data, S, board, cots, seas) if S else []
     comm = {}
@@ -563,6 +576,6 @@ def build(data, board, today=None):
             ds = sorted(set(A) & set(B))[-252:]
             v = [A[d] - B[d] if mul is None else A[d] / B[d] * mul for d in ds]
             ratio[n] = {"t": ds[::3] + [ds[-1]], "v": [r4(x, 3) for x in v[::3] + [v[-1]]], "pct": round(sum(x <= v[-1] for x in v) / len(v) * 100)}
-    return {"names": names(), "assets": assets, "fx": fx(data), "trend": tr, "micro": micro(S) if S else None, "seas": seas, "cot": cots,
-            "div": divergences(S, board, cots, tr) if S else None, "price": pricing(data.get("fedfut"), today), "comm": comm, "ratio": ratio, "rho": links_to_drivers(S) if S else {}, "dfed": fed_shift(data.get("fedfut"), today),
+    return {"names": names(), "assets": assets, "fx": fx(data), "trend": tr, "micro": part(lambda: micro(S), None) if S else None, "seas": seas, "cot": cots,
+            "div": part(lambda: divergences(S, board, cots, tr), None) if S else None, "price": pricing(data.get("fedfut"), today), "comm": comm, "ratio": ratio, "rho": part(lambda: links_to_drivers(S), {}) if S else {}, "dfed": fed_shift(data.get("fedfut"), today),
             "news": (data.get("news") or {}).get("items") or []}

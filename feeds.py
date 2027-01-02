@@ -3,7 +3,7 @@ import html
 import re
 import urllib.parse
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 
 import press
@@ -64,14 +64,17 @@ def fetch_univ():
 
 
 def weekly10(sym):
-    """10 ans hebdo. Yahoo rend parfois un seul point pour les futures : on repart alors du quotidien, une clôture par semaine."""
+    """10 ans hebdo, daté du vendredi (jour de la clôture). Yahoo rend parfois un seul point pour dix ans : on repart alors du quotidien, une clôture par semaine.
+    Le même jour pour toutes les séries : sans ça, les paires croisées n'auraient aucune date commune."""
     try:
-        return daily(sym, "10y", "1wk")["h"]
+        h = daily(sym, "10y", "1wk")["h"]
     except SourceError:
-        w = {}
-        for d, c in daily(sym, "10y", "1d")["h"]:
-            w[datetime.strptime(d, "%Y-%m-%d").isocalendar()[:2]] = [d, c]
-        return list(w.values())
+        h = daily(sym, "10y", "1d")["h"]
+    w = {}
+    for d, c in h:
+        d = datetime.strptime(d, "%Y-%m-%d")
+        w[(d + timedelta(days=5 if d.weekday() == 6 else 4 - d.weekday())).strftime("%Y-%m-%d")] = c  # la semaine des devises commence le dimanche
+    return [[d, c] for d, c in w.items()]
 
 
 def fetch_long(old=None):

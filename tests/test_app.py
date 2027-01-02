@@ -416,6 +416,7 @@ class Terminal(unittest.TestCase):
 class TestLong(unittest.TestCase):
     def test_repli_quotidien(self):
         import feeds
+        import terminal
         from datetime import date, timedelta
         vrai = feeds.daily
 
@@ -428,9 +429,19 @@ class TestLong(unittest.TestCase):
             r = feeds.fetch_long({"q": {"CC": [["2020-01-03", 1.0]], "ZZZ": []}})
         finally:
             feeds.daily = vrai
-        self.assertEqual(len(r["q"]["XAU"]), 9)
+        self.assertEqual(len(r["q"]["XAU"]), 10)  # le dimanche 1er mars ouvre la semaine suivante
         self.assertEqual(r["q"]["CC"], [["2020-01-03", 1.0]])
         self.assertNotIn("ZZZ", r["q"])
+        self.assertEqual(r["q"]["XAU"][0][0], "2026-01-02")
+        # une devise lue au quotidien, les autres à la semaine : les paires gardent des dates communes
+        feeds.daily = lambda sym, rng="2y", i="1d": faux(sym, rng, "1d") if i == "1d" else (_ for _ in ()).throw(S.SourceError("x")) if sym == "EURUSD=X" else {
+            "h": [[str(date(2025, 12, 28) + timedelta(days=7 * n)), 1.1] for n in range(9)]}
+        try:
+            L = terminal.long_series({"long": feeds.fetch_long()})
+        finally:
+            feeds.daily = vrai
+        self.assertEqual(len(L["EURUSD"]), 9)
+        self.assertEqual(terminal.seasons({"X": [], "Y": [["2020-04-20", -37.0]]}, date(2027, 1, 2)), {})
         self.assertEqual(r["warn"], ["CC : Yahoo : historique trop court"])
 
 
