@@ -1,5 +1,5 @@
 {
-  "version": 12,
+  "version": 13,
   "files": [
     "app.py",
     "desk.py",
@@ -29,6 +29,7 @@
     "Les dernières news éco en tête du brief.",
     "Le ton macro de la presse, devise par devise.",
     "Les prix sont contrôlés chaque jour avec la BCE et la Fed de Saint-Louis.",
-    "La fiabilité des scores est affichée au-dessus d'eux."
+    "La fiabilité des scores est affichée au-dessus d'eux.",
+    "Saisonnalité de l'or, du pétrole et des autres matières premières rétablie (Yahoo ne répondait plus dans ce format)."
   ]
 }

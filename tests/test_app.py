@@ -306,6 +306,8 @@ class Terminal(unittest.TestCase):
     def test_rss(self):
         import feeds
         x = '<rss><channel><item><title><![CDATA[Fed holds, gold jumps]]></title><link>https://a.b/c</link><pubDate>Thu, 31 Dec 2026 06:20:09 GMT</pubDate></item><item><title>x</title><link>javascript:alert(1)</link><pubDate>Thu, 31 Dec 2026 06:20:09 GMT</pubDate></item></channel></rss>'
+        self.assertEqual(feeds._mend("the dollarâ€™s future"), "the dollar’s future")
+        self.assertEqual(feeds._mend("Société â la carte"), "Société â la carte")
         r = feeds.parse_rss(x, "T")
         self.assertEqual([(i["title"], i["tags"]) for i in r], [("Fed holds, gold jumps", ["USD", "XAU"])])
         self.assertRaises(S.SourceError, feeds.parse_rss, '<!DOCTYPE a [<!ENTITY b "c">]><rss/>', "T")
@@ -410,6 +412,27 @@ class Terminal(unittest.TestCase):
         self.assertEqual(feeds.symbol("EURGBP"), "EURGBP=X")
         self.assertIsNone(feeds.symbol("../x"))
         self.assertIsNone(feeds.symbol("EUREUR"))
+
+class TestLong(unittest.TestCase):
+    def test_repli_quotidien(self):
+        import feeds
+        from datetime import date, timedelta
+        vrai = feeds.daily
+
+        def faux(sym, rng="2y", interval="1d"):
+            if interval == "1wk" or sym == "CC=F":
+                raise S.SourceError("Yahoo : historique trop court")
+            return {"h": [[str(date(2026, 1, 1) + timedelta(days=i)), 100.0 + i] for i in range(60)]}
+        feeds.daily = faux
+        try:
+            r = feeds.fetch_long({"q": {"CC": [["2020-01-03", 1.0]], "ZZZ": []}})
+        finally:
+            feeds.daily = vrai
+        self.assertEqual(len(r["q"]["XAU"]), 9)
+        self.assertEqual(r["q"]["CC"], [["2020-01-03", 1.0]])
+        self.assertNotIn("ZZZ", r["q"])
+        self.assertEqual(r["warn"], ["CC : Yahoo : historique trop court"])
+
 
 if __name__ == "__main__":
     unittest.main()

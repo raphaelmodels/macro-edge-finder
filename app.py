@@ -68,7 +68,7 @@ SOURCES = {
     "hourly": (lambda: feeds.fetch_hourly(), 30 * 60, "Devises heure par heure (Yahoo Finance)"),
     "fedfut": (lambda: feeds.fetch_fedfut(), 15 * 60, "Futures Fed funds (Yahoo Finance)"),
     "news": (lambda: feeds.fetch_news(STORE.data.get("news")), 10 * 60, "Presse (WSJ, ING Think, Investing.com, MarketWatch, FXStreet, OilPrice, investingLive, banques centrales)"),
-    "long": (lambda: feeds.fetch_long(), 12 * 3600, "Saisonnalité 10 ans (Yahoo Finance)"),
+    "long": (lambda: feeds.fetch_long(STORE.data.get("long")), 12 * 3600, "Saisonnalité 10 ans (Yahoo Finance)"),
 }
 TERMINAL = ("univ", "intra", "hourly", "fedfut", "news", "long", "weekly_ai", "ecb", "ctl")  # n'entrent pas dans le score : pas de recalcul du modèle
 
@@ -114,6 +114,10 @@ class Store:
         if self.data and (not old or old[0] != str(SCHEMA)):  # format des sources modifié : tout relire
             self.force = {"cot"} if old and old[0] == "2" else set(self.data)
         self.db.execute("insert or replace into meta values('schema',?)", (str(SCHEMA),))
+        was = self.db.execute("select v from meta where k='app'").fetchone()
+        if not was or was[0] != str(VERSION):  # nouvelle version : relire tout de suite ce que les nouvelles pages utilisent
+            self.force |= {k for k in self.data if k in TERMINAL}
+        self.db.execute("insert or replace into meta values('app',?)", (str(VERSION),))
         self.db.commit()
 
     def put(self, k, v):

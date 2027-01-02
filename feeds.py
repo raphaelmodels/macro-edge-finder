@@ -63,11 +63,22 @@ def fetch_univ():
     return {"q": out, "warn": errs}
 
 
-def fetch_long():
-    """10 ans hebdo : saisonnalité."""
+def weekly10(sym):
+    """10 ans hebdo. Yahoo rend parfois un seul point pour les futures : on repart alors du quotidien, une clôture par semaine."""
+    try:
+        return daily(sym, "10y", "1wk")["h"]
+    except SourceError:
+        w = {}
+        for d, c in daily(sym, "10y", "1d")["h"]:
+            w[datetime.strptime(d, "%Y-%m-%d").isocalendar()[:2]] = [d, c]
+        return list(w.values())
+
+
+def fetch_long(old=None):
+    """10 ans hebdo : saisonnalité. Une série illisible aujourd'hui garde sa dernière version connue."""
     syms = {**{k: v[0] for k, v in UNIV.items() if v[2] not in ("Taux",)}, **{c: s for c, (s, _) in MAJ.items()}}
-    out, errs = _many(lambda k: daily(syms[k], "10y", "1wk")["h"], syms)
-    return {"q": out, "warn": errs}
+    out, errs = _many(lambda k: weekly10(syms[k]), syms)
+    return {"q": {**{k: v for k, v in ((old or {}).get("q") or {}).items() if k in syms}, **out}, "warn": errs}
 
 
 def ticks(sym, rng, interval):
@@ -130,6 +141,16 @@ def _loc(e):
     return e.tag.rsplit("}", 1)[-1]
 
 
+def _mend(t):
+    """Certains fils envoient « dollarâ€™s » pour « dollar’s »."""
+    if "â€" in t or "Ã" in t:
+        try:
+            return t.encode("cp1252").decode("utf-8")
+        except UnicodeError:
+            pass
+    return t
+
+
 def parse_rss(txt, src, tag=None):
     if "<!ENTITY" in txt or "<!DOCTYPE" in txt[:2000]:
         raise SourceError(f"{src} : fil refusé")
@@ -142,7 +163,7 @@ def parse_rss(txt, src, tag=None):
         if _loc(it) != "item":
             continue
         v = {_loc(x): (x.text or "").strip() for x in it}
-        link, title = v.get("link", ""), re.sub(r"\s+", " ", html.unescape(v.get("title", ""))).strip()
+        link, title = v.get("link", ""), re.sub(r"\s+", " ", _mend(html.unescape(v.get("title", "")))).strip()
         d = v.get("pubDate") or v.get("date") or ""
         if not title or not link.startswith("https://"):
             continue
